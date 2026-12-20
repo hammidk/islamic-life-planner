@@ -17,6 +17,7 @@ import { TodaySphereList } from '../components/today/TodaySphereList';
 import { BlockDragLayer } from '../components/today/BlockDragLayer';
 import { applyPlacement, flattenPlan, planItemId, shiftPlacement } from '../utils/blockPlacement';
 import { compareOrder } from '../utils/taskOptions';
+import { isDayClear, openForDay } from '../utils/dayClear';
 import { isDoneOn, isOpenOn, isRepeating, occursOn } from '../utils/occurrence';
 import type { Task } from '../types';
 
@@ -116,15 +117,21 @@ function HistoryBlock({
   prayers = [],
   onUndoPrayer,
   dayEnd = false,
-  onUndoDayEnd
+  onUndoDayEnd,
+  forceOpen = false
 
 
 
 
 
 
-}: {tasks: Task[];day: string;prayers?: DonePrayer[];onUndoPrayer?: (id: string) => void;dayEnd?: boolean;onUndoDayEnd?: () => void;}) {
-  const [open, setOpen] = React.useState(false);
+
+}: {tasks: Task[];day: string;prayers?: DonePrayer[];onUndoPrayer?: (id: string) => void;dayEnd?: boolean;onUndoDayEnd?: () => void;forceOpen?: boolean;}) {
+  const [open, setOpen] = React.useState(forceOpen);
+  // день закрыт — «История» раскрывается сама: видно, что всё сделано
+  React.useEffect(() => {
+    if (forceOpen) setOpen(true);
+  }, [forceOpen]);
   const count = prayers.length + (dayEnd ? 1 : 0) + tasks.length;
   return (
     <section className="mt-6">
@@ -251,6 +258,14 @@ function TodayView({ date }: {date: string;}) {
   const plan = rawPlan ? applyPlacement(rawPlan, todayPlacement) : null;
   const order = plan ? flattenPlan(plan) : [];
   const prayersReady = (status === 'ready' || status === 'stale') && plan !== null;
+  /** всё выполнено: на экране остаются только заголовок, карточка «+» и раскрытая «История» */
+  const clear =
+  prayersReady &&
+  isDayClear({
+    prayersDone: (plan ?? []).map((w) => w.prayerDone),
+    dayEndDone: dayEnd,
+    openTasks: openForDay(tasks, date).length
+  });
   /** выполненные намазы дня (их блоки скрыты из расписания) — в «Историю», по времени */
   const donePrayers: DonePrayer[] = plan ?
   plan.filter((w) => w.prayerDone).map((w) => ({ id: w.id, name: w.name, timeLabel: w.timeLabel })) :
@@ -336,6 +351,7 @@ function TodayView({ date }: {date: string;}) {
     <Shell nav>
       <SubHeader title="Сегодня" subtitle={todayLabel} />
 
+      {clear ? null :
       <p className="mb-3 px-1 text-[13px] text-muted">
         Сейчас <span className="font-medium text-ink-soft">{fromMinutes(minutes)}</span>
         {prayersReady ?
@@ -348,10 +364,11 @@ function TodayView({ date }: {date: string;}) {
           </> :
         null}
       </p>
+      }
 
       <InlineCreate />
 
-      {status === 'error' ?
+      {clear ? null : status === 'error' ?
       <div className="mt-3">
           <PrayerTimesError />
         </div> :
@@ -391,7 +408,8 @@ function TodayView({ date }: {date: string;}) {
         prayers={donePrayers}
         onUndoPrayer={togglePrayer}
         dayEnd={dayEnd}
-        onUndoDayEnd={() => toggleDayEnd(date)} /> :
+        onUndoDayEnd={() => toggleDayEnd(date)}
+        forceOpen={clear} /> :
 
       null}
     </Shell>);

@@ -56,7 +56,7 @@ export const makeTask = (title: string, patch: Partial<Task> = {}): Task => ({
 /** Настоящие экраны приложения с данными пользователя в памяти */
 export function renderApp(
 route: string,
-data: {tasks?: Task[];sections?: Section[];checklists?: Record<string, ChecklistItem[]>;blockPlacement?: BlockPlacement;customSpheres?: CustomSphere[];dayEndDone?: Record<string, true>;journal?: JournalEntry[];} = {})
+data: {tasks?: Task[];sections?: Section[];checklists?: Record<string, ChecklistItem[]>;blockPlacement?: BlockPlacement;customSpheres?: CustomSphere[];dayEndDone?: Record<string, true>;journal?: JournalEntry[];prayersByDate?: Record<string, Record<string, boolean>>;} = {})
 {
   const initial = {
     ...emptySnapshot(),
@@ -66,7 +66,8 @@ data: {tasks?: Task[];sections?: Section[];checklists?: Record<string, Checklist
     blockPlacement: data.blockPlacement,
     customSpheres: data.customSpheres,
     dayEndDone: data.dayEndDone,
-    journal: data.journal ?? []
+    journal: data.journal ?? [],
+    prayersByDate: data.prayersByDate ?? {}
   };
   return render(
     <AppProvider userId="test-user" initial={initial} needsUpload={false} offline={false}>

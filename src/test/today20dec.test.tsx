@@ -3,6 +3,7 @@ import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { appState, makeTask, renderApp } from './renderApp';
 import { normalize } from '../utils/userData';
+import { isDayClear, openForDay } from '../utils/dayClear';
 import { TEST_TODAY } from './setup';
 
 const historyToggle = () => screen.queryByRole('button', { name: /История/ });
@@ -209,5 +210,63 @@ describe('п.4: время перед названием у каждой зад�
   it('экран дня: время у повторяющегося дела', () => {
     renderApp(`/day/${TEST_TODAY}`, { tasks: [makeTask('Тренировка', { date: '2026-10-01', time: '18:00', repeat: { kind: 'daily' } })] });
     expect(title('Тренировка')).toBe('18:00 Тренировка');
+  });
+});
+
+describe('п.5: всё выполнено — на «Сегодня» только «История»', () => {
+  it('isDayClear: все варианты', () => {
+    const all = [true, true, true, true, true, true];
+    expect(isDayClear({ prayersDone: all, dayEndDone: true, openTasks: 0 })).toBe(true);
+    expect(isDayClear({ prayersDone: [true, true, true, true, true, false], dayEndDone: true, openTasks: 0 })).toBe(false); // Тахаджуд
+    expect(isDayClear({ prayersDone: all, dayEndDone: false, openTasks: 0 })).toBe(false);
+    expect(isDayClear({ prayersDone: all, dayEndDone: true, openTasks: 1 })).toBe(false);
+    expect(isDayClear({ prayersDone: [], dayEndDone: true, openTasks: 0 })).toBe(false); // расписания нет
+  });
+
+  it('openForDay: задачи намазов, вхождения повторов, «Удел» и «Прочее» без даты; выполненное не считается', () => {
+    const tasks = [
+    makeTask('Сунна', { sphere: 'faith', prayerId: 'asr', date: TEST_TODAY }),
+    makeTask('Азкары', { sphere: 'faith', prayerId: 'fajr', date: '2026-10-01', repeat: { kind: 'daily' }, doneDates: [TEST_TODAY] }),
+    makeTask('Хлеб', { sphere: 'other' }),
+    makeTask('Сайт', { sphere: 'rizq', status: 'done' }),
+    makeTask('Завтра', { date: '2026-11-04' }),
+    makeTask('Зал', { sphere: 'health' })];
+
+    expect(openForDay(tasks, TEST_TODAY).map((t) => t.title)).toEqual(['Сунна', 'Хлеб']);
+  });
+
+  const allPrayers = { [TEST_TODAY]: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, tahajjud: true } };
+
+  it('всё выполнено: нет намазов, «Удел», «Прочее», «Свободно», строки «Сейчас», но есть раскрытая «История»; снять намаз — экран вернулся', async () => {
+    const user = userEvent.setup();
+    renderApp('/today', {
+      prayersByDate: allPrayers,
+      dayEndDone: { [TEST_TODAY]: true },
+      tasks: [makeTask('Отчёт', { status: 'done', completedOn: TEST_TODAY })]
+    });
+    expect(screen.getByRole('heading', { name: 'Сегодня' })).toBeTruthy();
+    expect(document.querySelector('[data-plan-id]')).toBeNull();
+    expect(screen.queryByText(/Свободно/)).toBeNull();
+    expect(screen.queryByText(/^Сейчас/)).toBeNull();
+    // блоков «Удел» и «Прочее» нет (в том числе пустых)
+    expect(screen.queryByRole('button', { name: /Свернуть «(Удел|Прочее)»/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Отметить намаз/ })).toBeNull();
+    expect(historyToggle()!.getAttribute('aria-expanded')).toBe('true');
+    expect(historyToggle()!.textContent).toContain('8'); // 6 намазов, «Завершение дня», дело
+
+    await user.click(screen.getByRole('button', { name: 'Отменить выполнение: Аср' }));
+    expect(screen.getByRole('button', { name: 'Отметить намаз: Аср' })).toBeTruthy();
+    expect(document.querySelector('[data-plan-id="list:other"]')).not.toBeNull();
+    expect(screen.getByText(/^Сейчас/)).toBeTruthy();
+  });
+
+  it('новое дело через «+» сразу возвращает обычный экран', async () => {
+    const user = userEvent.setup();
+    renderApp('/today', { prayersByDate: allPrayers, dayEndDone: { [TEST_TODAY]: true } });
+    expect(document.querySelector('[data-plan-id]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Создать задачу' }));
+    await user.type(screen.getByRole('textbox', { name: 'Название' }), 'Купить хлеб{Enter}');
+    expect(document.querySelector('[data-plan-id="list:other"]')).not.toBeNull();
+    expect(screen.getByLabelText('Купить хлеб')).toBeTruthy();
   });
 });
