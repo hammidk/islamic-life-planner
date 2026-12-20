@@ -73,9 +73,55 @@ function EmptyDay({ onAdd }: {onAdd: () => void;}) {
 
 }
 
-/** «История · N» внизу «Сегодня»: свёрнута по умолчанию; снятие отметки возвращает дело на место */
-function HistoryBlock({ tasks, day }: {tasks: Task[];day: string;}) {
+/**
+ * Строка «Истории» не для дела (намаз, «Завершение дня») — в том же виде, что выполненное дело:
+ * отмеченный кружок, зачёркнутый текст. Тап по кружку снимает отметку.
+ */
+function HistoryDoneRow({ label, time, onUndo }: {label: string;time?: string;onUndo: () => void;}) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 py-3">
+      <button
+        type="button"
+        onClick={onUndo}
+        aria-pressed={true}
+        aria-label={`Отменить выполнение: ${label}`}
+        // область нажатия 44px при кружке 23px
+        className="-m-[10.5px] flex shrink-0 items-center justify-center p-[10.5px]">
+        
+        <span className="flex h-[23px] w-[23px] items-center justify-center rounded-full border border-primary bg-primary">
+          <CheckIcon className="h-3.5 w-3.5 text-white" strokeWidth={2.6} aria-hidden="true" />
+        </span>
+      </button>
+      <p className="min-w-0 flex-1 truncate text-[15px] leading-snug text-muted line-through">
+        {time ? <span className="tabular-nums">{time} </span> : null}
+        {label}
+      </p>
+    </div>);
+
+}
+
+export interface DonePrayer {
+  id: string;
+  name: string;
+  timeLabel: string;
+}
+
+/**
+ * «История · N» внизу «Сегодня»: выполненные намазы (по времени), затем дела. Свёрнута
+ * по умолчанию; снятие отметки возвращает намаз или дело на своё место.
+ */
+function HistoryBlock({
+  tasks,
+  day,
+  prayers = [],
+  onUndoPrayer
+
+
+
+
+}: {tasks: Task[];day: string;prayers?: DonePrayer[];onUndoPrayer?: (id: string) => void;}) {
   const [open, setOpen] = React.useState(false);
+  const count = prayers.length + tasks.length;
   return (
     <section className="mt-6">
       <button
@@ -84,7 +130,7 @@ function HistoryBlock({ tasks, day }: {tasks: Task[];day: string;}) {
         aria-expanded={open}
         className="flex items-center gap-1 px-1 py-1 text-[12px] font-medium uppercase tracking-[0.08em] text-muted">
         
-        История · <span className="tabular-nums">{tasks.length}</span>
+        История · <span className="tabular-nums">{count}</span>
         <ChevronDownIcon
           className={`h-3.5 w-3.5 transition-transform duration-200 ease-out ${open ? '' : '-rotate-90'}`}
           strokeWidth={2}
@@ -92,8 +138,13 @@ function HistoryBlock({ tasks, day }: {tasks: Task[];day: string;}) {
         
       </button>
       {open ?
-      <div className="opacity-70">
-          <DayTaskList tasks={tasks} divider="divide-line" surface="bg-canvas" showDate={false} day={day} />
+      <div className="divide-y divide-line opacity-70">
+          {prayers.map((p) =>
+        <HistoryDoneRow key={p.id} label={p.name} time={p.timeLabel} onUndo={() => onUndoPrayer?.(p.id)} />
+        )}
+          {tasks.length > 0 ?
+        <DayTaskList tasks={tasks} divider="divide-line" surface="bg-canvas" showDate={false} day={day} /> :
+        null}
         </div> :
       null}
     </section>);
@@ -129,7 +180,7 @@ function DayEndRow({ entryId }: {entryId?: string;}) {
 }
 
 function TodayView({ date }: {date: string;}) {
-  const { tasks, journal, prayersDone, sphereSlots, blockPlacement, setBlockPlacement } = useApp();
+  const { tasks, journal, prayersDone, togglePrayer, sphereSlots, blockPlacement, setBlockPlacement } = useApp();
   const { openQuickAdd } = useQuickAdd();
   // «+» на «Сегодня» создаёт дело без даты (сфера «Прочее») карточкой вверху
   useInlineCreateHost({});
@@ -181,6 +232,10 @@ function TodayView({ date }: {date: string;}) {
   const plan = rawPlan ? applyPlacement(rawPlan, todayPlacement) : null;
   const order = plan ? flattenPlan(plan) : [];
   const prayersReady = (status === 'ready' || status === 'stale') && plan !== null;
+  /** выполненные намазы дня (их блоки скрыты из расписания) — в «Историю», по времени */
+  const donePrayers: DonePrayer[] = plan ?
+  plan.filter((w) => w.prayerDone).map((w) => ({ id: w.id, name: w.name, timeLabel: w.timeLabel })) :
+  [];
 
   /** подряд идущие дела — один список (перетаскивание, свайп, меню) */
   const renderItems = (planWindow: PlanWindow, prayer: React.ReactNode) => {
@@ -307,7 +362,9 @@ function TodayView({ date }: {date: string;}) {
         </BlockDragLayer>
       }
 
-      {done.length > 0 ? <HistoryBlock tasks={done} day={date} /> : null}
+      {done.length + donePrayers.length > 0 ?
+      <HistoryBlock tasks={done} day={date} prayers={donePrayers} onUndoPrayer={togglePrayer} /> :
+      null}
     </Shell>);
 
 }
