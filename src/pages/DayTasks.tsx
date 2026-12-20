@@ -114,14 +114,18 @@ function HistoryBlock({
   tasks,
   day,
   prayers = [],
-  onUndoPrayer
+  onUndoPrayer,
+  dayEnd = false,
+  onUndoDayEnd
 
 
 
 
-}: {tasks: Task[];day: string;prayers?: DonePrayer[];onUndoPrayer?: (id: string) => void;}) {
+
+
+}: {tasks: Task[];day: string;prayers?: DonePrayer[];onUndoPrayer?: (id: string) => void;dayEnd?: boolean;onUndoDayEnd?: () => void;}) {
   const [open, setOpen] = React.useState(false);
-  const count = prayers.length + tasks.length;
+  const count = prayers.length + (dayEnd ? 1 : 0) + tasks.length;
   return (
     <section className="mt-6">
       <button
@@ -142,6 +146,7 @@ function HistoryBlock({
           {prayers.map((p) =>
         <HistoryDoneRow key={p.id} label={p.name} time={p.timeLabel} onUndo={() => onUndoPrayer?.(p.id)} />
         )}
+          {dayEnd ? <HistoryDoneRow label="Завершение дня" onUndo={() => onUndoDayEnd?.()} /> : null}
           {tasks.length > 0 ?
         <DayTaskList tasks={tasks} divider="divide-line" surface="bg-canvas" showDate={false} day={day} /> :
         null}
@@ -151,36 +156,50 @@ function HistoryBlock({
 
 }
 
-/** «Завершение дня» — строка как задача: отметка, если запись за сегодня уже есть */
-function DayEndRow({ entryId }: {entryId?: string;}) {
+/**
+ * «Завершение дня» — строка как задача: кружок (область 44px) выполняет и отправляет в «Историю»,
+ * остальная строка открывает запись дня. Выполнено — dayEndDone за этот день.
+ */
+function DayEndRow({ entryId, onDone }: {entryId?: string;onDone: () => void;}) {
   const navigate = useNavigate();
-  const done = Boolean(entryId);
   return (
-    <button
-      type="button"
-      onClick={() => navigate(entryId ? `/journal/entry/${entryId}` : '/journal')}
-      className="flex w-full items-center gap-3 py-3 text-left">
-      
-      <span
-        className={`flex h-[23px] w-[23px] shrink-0 items-center justify-center self-start rounded-full border ${
-        done ? 'border-primary bg-primary' : 'border-[#CBD2C9]'}`
-        }
-        aria-hidden="true">
+    <div className="flex w-full items-center gap-3 py-3">
+      <button
+        type="button"
+        onClick={onDone}
+        aria-pressed={false}
+        aria-label="Выполнить: Завершение дня"
+        className="-m-[10.5px] flex shrink-0 items-center justify-center self-start p-[10.5px]">
         
-        {done ? <CheckIcon className="h-3.5 w-3.5 text-white" strokeWidth={2.6} /> : null}
-      </span>
-      <span className="min-w-0 flex-1">
+        <span className="h-[23px] w-[23px] rounded-full border border-[#CBD2C9] transition-colors duration-150 ease-out hover:border-primary" />
+      </button>
+      <button
+        type="button"
+        onClick={() => navigate(entryId ? `/journal/entry/${entryId}` : '/journal')}
+        className="min-w-0 flex-1 text-left">
+        
         <span className="block truncate text-[15px] leading-snug text-ink">Завершение дня</span>
         <span className="mt-0.5 block truncate text-[12.5px] text-muted">
           Благодарность, важное и что улучшить
         </span>
-      </span>
-    </button>);
+      </button>
+    </div>);
 
 }
 
 function TodayView({ date }: {date: string;}) {
-  const { tasks, journal, prayersDone, togglePrayer, sphereSlots, blockPlacement, setBlockPlacement } = useApp();
+  const {
+    tasks,
+    journal,
+    prayersDone,
+    togglePrayer,
+    dayEndDone,
+    toggleDayEnd,
+    sphereSlots,
+    blockPlacement,
+    setBlockPlacement
+  } = useApp();
+  const dayEnd = Boolean(dayEndDone[date]);
   const { openQuickAdd } = useQuickAdd();
   // «+» на «Сегодня» создаёт дело без даты (сфера «Прочее») карточкой вверху
   useInlineCreateHost({});
@@ -268,11 +287,14 @@ function TodayView({ date }: {date: string;}) {
         out.push(<div key="prayer" data-plan-id={planItemId(windowId, item)}>{prayer}</div>);
       } else
       if (item.kind === 'dayEnd') {
-        out.push(
-          <div key="day-end" data-plan-id="dayEnd">
-            <DayEndRow entryId={todayEntry?.id} />
-          </div>
-        );
+        // выполненное «Завершение дня» уходит в «Историю»
+        if (!dayEnd) {
+          out.push(
+            <div key="day-end" data-plan-id="dayEnd">
+              <DayEndRow entryId={todayEntry?.id} onDone={() => toggleDayEnd(date)} />
+            </div>
+          );
+        }
       } else
       if (item.kind === 'list') {
         const sphere = item.sphere;
@@ -362,8 +384,15 @@ function TodayView({ date }: {date: string;}) {
         </BlockDragLayer>
       }
 
-      {done.length + donePrayers.length > 0 ?
-      <HistoryBlock tasks={done} day={date} prayers={donePrayers} onUndoPrayer={togglePrayer} /> :
+      {done.length + donePrayers.length + (dayEnd ? 1 : 0) > 0 ?
+      <HistoryBlock
+        tasks={done}
+        day={date}
+        prayers={donePrayers}
+        onUndoPrayer={togglePrayer}
+        dayEnd={dayEnd}
+        onUndoDayEnd={() => toggleDayEnd(date)} /> :
+
       null}
     </Shell>);
 

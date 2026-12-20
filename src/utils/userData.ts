@@ -15,7 +15,11 @@ import type { BlockPlacement } from './blockPlacement';
 import { todayISO } from './prayer';
 import { normalizeCustomSpheres } from './spheres';
 import { pruneDoneDates } from './occurrence';
+import { addDays, format, isValid, parseISO } from 'date-fns';
 import { isPrayerId } from '../data/appData';
+
+/** сколько дней хранить отметки «Завершения дня» */
+const DAY_END_KEEP_DAYS = 60;
 import { migratePrayerItems } from './prayerMigration';
 
 /** Всё, что принадлежит пользователю и сохраняется в облаке */
@@ -36,6 +40,8 @@ export interface UserSnapshot {
   customSpheres?: CustomSphere[];
   /** старые пункты намазов уже превращены в задачи (один раз) */
   prayerItemsMigrated?: boolean;
+  /** «Завершение дня» выполнено: { 'YYYY-MM-DD': true }; старше 60 дней чистится */
+  dayEndDone?: Record<string, true>;
 }
 
 interface StoredSnapshot {
@@ -115,6 +121,23 @@ function normalizeChecklists(raw: unknown): Record<string, ChecklistItem[]> {
   return out;
 }
 
+/**
+ * Отметки «Завершения дня» за последние 60 дней. Запись дневника за сегодня, сохранённая
+ * до появления поля, тоже считается выполнением — прежнее поведение сохраняется.
+ */
+function normalizeDayEnd(raw: unknown, journal: JournalEntry[], today: string): Record<string, true> {
+  const out: Record<string, true> = {};
+  const base = parseISO(today);
+  const oldest = isValid(base) ? format(addDays(base, -DAY_END_KEEP_DAYS), 'yyyy-MM-dd') : '';
+  if (isRecord(raw)) {
+    Object.entries(raw).forEach(([date, value]) => {
+      if (value === true && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= oldest) out[date] = true;
+    });
+  }
+  if (journal.some((e) => e && e.date === today)) out[today] = true;
+  return out;
+}
+
 /** Защищает приложение от повреждённых или неполных данных */
 /** Чтение данных: нормализация и однократная миграция пунктов намазов в задачи */
 export function normalize(raw: unknown): UserSnapshot | null {
@@ -163,7 +186,8 @@ function normalizeRaw(raw: unknown): UserSnapshot | null {
     // действует только сегодня; записи старше 7 дней чистятся
     blockPlacement: prunePlacement(raw.blockPlacement, todayISO()),
     customSpheres: normalizeCustomSpheres(raw.customSpheres),
-    prayerItemsMigrated: raw.prayerItemsMigrated === true
+    prayerItemsMigrated: raw.prayerItemsMigrated === true,
+    dayEndDone: normalizeDayEnd(raw.dayEndDone, arr<JournalEntry>(raw.journal), todayISO())
   };
 }
 
