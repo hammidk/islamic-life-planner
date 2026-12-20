@@ -17,6 +17,7 @@ import { TodaySphereList } from '../components/today/TodaySphereList';
 import { BlockDragLayer } from '../components/today/BlockDragLayer';
 import { applyPlacement, flattenPlan, planItemId, shiftPlacement } from '../utils/blockPlacement';
 import { compareOrder } from '../utils/taskOptions';
+import { isDayClear, openForDay } from '../utils/dayClear';
 import { isDoneOn, isOpenOn, isRepeating, occursOn } from '../utils/occurrence';
 import type { Task } from '../types';
 
@@ -73,9 +74,65 @@ function EmptyDay({ onAdd }: {onAdd: () => void;}) {
 
 }
 
-/** «История · N» внизу «Сегодня»: свёрнута по умолчанию; снятие отметки возвращает дело на место */
-function HistoryBlock({ tasks, day }: {tasks: Task[];day: string;}) {
-  const [open, setOpen] = React.useState(false);
+/**
+ * Строка «Истории» не для дела (намаз, «Завершение дня») — в том же виде, что выполненное дело:
+ * отмеченный кружок, зачёркнутый текст. Тап по кружку снимает отметку.
+ */
+function HistoryDoneRow({ label, time, onUndo }: {label: string;time?: string;onUndo: () => void;}) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 py-3">
+      <button
+        type="button"
+        onClick={onUndo}
+        aria-pressed={true}
+        aria-label={`Отменить выполнение: ${label}`}
+        // область нажатия 44px при кружке 23px
+        className="-m-[10.5px] flex shrink-0 items-center justify-center p-[10.5px]">
+        
+        <span className="flex h-[23px] w-[23px] items-center justify-center rounded-full border border-primary bg-primary">
+          <CheckIcon className="h-3.5 w-3.5 text-white" strokeWidth={2.6} aria-hidden="true" />
+        </span>
+      </button>
+      <p className="min-w-0 flex-1 truncate text-[15px] leading-snug text-muted line-through">
+        {time ? <span className="tabular-nums">{time} </span> : null}
+        {label}
+      </p>
+    </div>);
+
+}
+
+export interface DonePrayer {
+  id: string;
+  name: string;
+  timeLabel: string;
+}
+
+/**
+ * «История · N» внизу «Сегодня»: выполненные намазы (по времени), затем дела. Свёрнута
+ * по умолчанию; снятие отметки возвращает намаз или дело на своё место.
+ */
+function HistoryBlock({
+  tasks,
+  day,
+  prayers = [],
+  onUndoPrayer,
+  dayEnd = false,
+  onUndoDayEnd,
+  forceOpen = false
+
+
+
+
+
+
+
+}: {tasks: Task[];day: string;prayers?: DonePrayer[];onUndoPrayer?: (id: string) => void;dayEnd?: boolean;onUndoDayEnd?: () => void;forceOpen?: boolean;}) {
+  const [open, setOpen] = React.useState(forceOpen);
+  // день закрыт — «История» раскрывается сама: видно, что всё сделано
+  React.useEffect(() => {
+    if (forceOpen) setOpen(true);
+  }, [forceOpen]);
+  const count = prayers.length + (dayEnd ? 1 : 0) + tasks.length;
   return (
     <section className="mt-6">
       <button
@@ -84,7 +141,7 @@ function HistoryBlock({ tasks, day }: {tasks: Task[];day: string;}) {
         aria-expanded={open}
         className="flex items-center gap-1 px-1 py-1 text-[12px] font-medium uppercase tracking-[0.08em] text-muted">
         
-        История · <span className="tabular-nums">{tasks.length}</span>
+        История · <span className="tabular-nums">{count}</span>
         <ChevronDownIcon
           className={`h-3.5 w-3.5 transition-transform duration-200 ease-out ${open ? '' : '-rotate-90'}`}
           strokeWidth={2}
@@ -92,44 +149,64 @@ function HistoryBlock({ tasks, day }: {tasks: Task[];day: string;}) {
         
       </button>
       {open ?
-      <div className="opacity-70">
-          <DayTaskList tasks={tasks} divider="divide-line" surface="bg-canvas" showDate={false} day={day} />
+      <div className="divide-y divide-line opacity-70">
+          {prayers.map((p) =>
+        <HistoryDoneRow key={p.id} label={p.name} time={p.timeLabel} onUndo={() => onUndoPrayer?.(p.id)} />
+        )}
+          {dayEnd ? <HistoryDoneRow label="Завершение дня" onUndo={() => onUndoDayEnd?.()} /> : null}
+          {tasks.length > 0 ?
+        <DayTaskList tasks={tasks} divider="divide-line" surface="bg-canvas" showDate={false} day={day} /> :
+        null}
         </div> :
       null}
     </section>);
 
 }
 
-/** «Завершение дня» — строка как задача: отметка, если запись за сегодня уже есть */
-function DayEndRow({ entryId }: {entryId?: string;}) {
+/**
+ * «Завершение дня» — строка как задача: кружок (область 44px) выполняет и отправляет в «Историю»,
+ * остальная строка открывает запись дня. Выполнено — dayEndDone за этот день.
+ */
+function DayEndRow({ entryId, onDone }: {entryId?: string;onDone: () => void;}) {
   const navigate = useNavigate();
-  const done = Boolean(entryId);
   return (
-    <button
-      type="button"
-      onClick={() => navigate(entryId ? `/journal/entry/${entryId}` : '/journal')}
-      className="flex w-full items-center gap-3 py-3 text-left">
-      
-      <span
-        className={`flex h-[23px] w-[23px] shrink-0 items-center justify-center self-start rounded-full border ${
-        done ? 'border-primary bg-primary' : 'border-[#CBD2C9]'}`
-        }
-        aria-hidden="true">
+    <div className="flex w-full items-center gap-3 py-3">
+      <button
+        type="button"
+        onClick={onDone}
+        aria-pressed={false}
+        aria-label="Выполнить: Завершение дня"
+        className="-m-[10.5px] flex shrink-0 items-center justify-center self-start p-[10.5px]">
         
-        {done ? <CheckIcon className="h-3.5 w-3.5 text-white" strokeWidth={2.6} /> : null}
-      </span>
-      <span className="min-w-0 flex-1">
+        <span className="h-[23px] w-[23px] rounded-full border border-[#CBD2C9] transition-colors duration-150 ease-out hover:border-primary" />
+      </button>
+      <button
+        type="button"
+        onClick={() => navigate(entryId ? `/journal/entry/${entryId}` : '/journal')}
+        className="min-w-0 flex-1 text-left">
+        
         <span className="block truncate text-[15px] leading-snug text-ink">Завершение дня</span>
         <span className="mt-0.5 block truncate text-[12.5px] text-muted">
           Благодарность, важное и что улучшить
         </span>
-      </span>
-    </button>);
+      </button>
+    </div>);
 
 }
 
 function TodayView({ date }: {date: string;}) {
-  const { tasks, journal, prayersDone, sphereSlots, blockPlacement, setBlockPlacement } = useApp();
+  const {
+    tasks,
+    journal,
+    prayersDone,
+    togglePrayer,
+    dayEndDone,
+    toggleDayEnd,
+    sphereSlots,
+    blockPlacement,
+    setBlockPlacement
+  } = useApp();
+  const dayEnd = Boolean(dayEndDone[date]);
   const { openQuickAdd } = useQuickAdd();
   // «+» на «Сегодня» создаёт дело без даты (сфера «Прочее») карточкой вверху
   useInlineCreateHost({});
@@ -181,6 +258,18 @@ function TodayView({ date }: {date: string;}) {
   const plan = rawPlan ? applyPlacement(rawPlan, todayPlacement) : null;
   const order = plan ? flattenPlan(plan) : [];
   const prayersReady = (status === 'ready' || status === 'stale') && plan !== null;
+  /** всё выполнено: на экране остаются только заголовок, карточка «+» и раскрытая «История» */
+  const clear =
+  prayersReady &&
+  isDayClear({
+    prayersDone: (plan ?? []).map((w) => w.prayerDone),
+    dayEndDone: dayEnd,
+    openTasks: openForDay(tasks, date).length
+  });
+  /** выполненные намазы дня (их блоки скрыты из расписания) — в «Историю», по времени */
+  const donePrayers: DonePrayer[] = plan ?
+  plan.filter((w) => w.prayerDone).map((w) => ({ id: w.id, name: w.name, timeLabel: w.timeLabel })) :
+  [];
 
   /** подряд идущие дела — один список (перетаскивание, свайп, меню) */
   const renderItems = (planWindow: PlanWindow, prayer: React.ReactNode) => {
@@ -213,11 +302,14 @@ function TodayView({ date }: {date: string;}) {
         out.push(<div key="prayer" data-plan-id={planItemId(windowId, item)}>{prayer}</div>);
       } else
       if (item.kind === 'dayEnd') {
-        out.push(
-          <div key="day-end" data-plan-id="dayEnd">
-            <DayEndRow entryId={todayEntry?.id} />
-          </div>
-        );
+        // выполненное «Завершение дня» уходит в «Историю»
+        if (!dayEnd) {
+          out.push(
+            <div key="day-end" data-plan-id="dayEnd">
+              <DayEndRow entryId={todayEntry?.id} onDone={() => toggleDayEnd(date)} />
+            </div>
+          );
+        }
       } else
       if (item.kind === 'list') {
         const sphere = item.sphere;
@@ -259,6 +351,7 @@ function TodayView({ date }: {date: string;}) {
     <Shell nav>
       <SubHeader title="Сегодня" subtitle={todayLabel} />
 
+      {clear ? null :
       <p className="mb-3 px-1 text-[13px] text-muted">
         Сейчас <span className="font-medium text-ink-soft">{fromMinutes(minutes)}</span>
         {prayersReady ?
@@ -271,10 +364,11 @@ function TodayView({ date }: {date: string;}) {
           </> :
         null}
       </p>
+      }
 
       <InlineCreate />
 
-      {status === 'error' ?
+      {clear ? null : status === 'error' ?
       <div className="mt-3">
           <PrayerTimesError />
         </div> :
@@ -307,7 +401,17 @@ function TodayView({ date }: {date: string;}) {
         </BlockDragLayer>
       }
 
-      {done.length > 0 ? <HistoryBlock tasks={done} day={date} /> : null}
+      {done.length + donePrayers.length + (dayEnd ? 1 : 0) > 0 ?
+      <HistoryBlock
+        tasks={done}
+        day={date}
+        prayers={donePrayers}
+        onUndoPrayer={togglePrayer}
+        dayEnd={dayEnd}
+        onUndoDayEnd={() => toggleDayEnd(date)}
+        forceOpen={clear} /> :
+
+      null}
     </Shell>);
 
 }

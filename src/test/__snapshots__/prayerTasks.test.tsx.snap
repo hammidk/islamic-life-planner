@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`variant: внутри блока — как прежние пункты, вне блока — как задачи > в блоке: только название, заметка 12px, справа время и ↻; без сферы, префикса и мета-строки; цвет блока > строка в блоке намаза 1`] = `
+exports[`variant: внутри блока — как прежние пункты, вне блока — как задачи > в блоке: время и название, заметка 12px, справа ↻; без сферы, дня недели и мета-строки; цвет блока > строка в блоке намаза 1`] = `
 <div
   aria-label="Азкары"
   class="row-gesture relative bg-primary"
@@ -26,6 +26,12 @@ exports[`variant: внутри блока — как прежние пункты
       <span
         class="block truncate text-[14px] leading-snug text-white/95"
       >
+        <span
+          class="tabular-nums text-white/70"
+        >
+          15:30
+           
+        </span>
         Азкары
       </span>
       <span
@@ -34,11 +40,6 @@ exports[`variant: внутри блока — как прежние пункты
         после салама
       </span>
     </button>
-    <span
-      class="shrink-0 text-[12px] tabular-nums text-white/70"
-    >
-      15:30
-    </span>
     <span
       aria-label="Повторяется"
       class="shrink-0 text-[11px] leading-none text-white/70"
@@ -74,7 +75,12 @@ exports[`variant: внутри блока — как прежние пункты
       <p
         class="truncate text-[15px] leading-snug text-ink"
       >
-        Вт 15:30 
+        <span
+          class="tabular-nums"
+        >
+          Вт 15:30
+           
+        </span>
         <svg
           aria-hidden="true"
           class="lucide lucide-compass mr-1 inline-block h-[14px] w-[14px] align-[-2px]"

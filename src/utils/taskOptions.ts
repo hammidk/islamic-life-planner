@@ -92,10 +92,14 @@ export function formatTaskDate(date?: string): string {
 }
 
 /** «Вт 10:00» или «Вт» (без времени) перед названием — если у дела есть дата */
-/** у повторяющегося дела — день недели ближайшего вхождения начиная с from */
+/**
+ * Префикс списков сфер и разделов: «Вт 18:00», без времени — «Вт», без даты — «18:00».
+ * У повторяющегося дела — день недели ближайшего вхождения начиная с from.
+ */
 export function formatTimePrefix(task: Task, from?: string): string | null {
   const d = safeParseISO(from && isRepeating(task) ? nextOccurrence(task, from) ?? task.date : task.date);
-  if (!d) return null;
+  // время без даты тоже показывается
+  if (!d) return task.time ?? null;
   const day = weekdayShort[(d.getDay() + 6) % 7];
   return task.time ? `${day} ${task.time}` : day;
 }

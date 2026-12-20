@@ -4,6 +4,7 @@ import { TaskComposer } from './TaskComposer';
 import type { ComposerFields, ComposerPatch } from './TaskComposer';
 import { useApp } from '../../contexts/AppContext';
 import { useQuickAdd } from '../../contexts/QuickAddContext';
+import { useLive } from '../../contexts/LiveDataContext';
 import { useOutsideTap } from '../../hooks/useOutsideTap';
 import { periodForTime } from '../../utils/prayer';
 import type { Task } from '../../types';
@@ -28,7 +29,8 @@ const fieldsOf = (task: Task): ComposerFields => ({
 export function InlineEdit({ task }: {task: Task;}) {
   const navigate = useNavigate();
   const { updateTask } = useApp();
-  const { stopEdit } = useQuickAdd();
+  const { stopEdit, openInline } = useQuickAdd();
+  const { todayISO } = useLive();
   const rootRef = useRef<HTMLDivElement>(null);
   const [fields, setFields] = useState<ComposerFields>(() => fieldsOf(task));
   const [sectionId, setSectionId] = useState<string | undefined>(task.sectionId);
@@ -70,12 +72,36 @@ export function InlineEdit({ task }: {task: Task;}) {
     setFields((prev) => ({ ...prev, ...rest }));
   };
 
+  /**
+   * Enter: правка сохраняется (при закрытии) и сразу открывается пустая карточка создания на том
+   * же месте — как цепочка Enter при создании. Сфера, раздел, дата и намаз — от правимого дела;
+   * время, длительность, повтор и заметка сбрасываются. Пустое название — только закрыть.
+   */
+  const submit = () => {
+    const f = latest.current.fields;
+    if (!f.title.trim()) {
+      stopEdit();
+      return;
+    }
+    stopEdit();
+    // фокус уходит в скрытое поле синхронно внутри openInline — клавиатура iPhone не закрывается
+    if (task.prayerId) {
+      // блок намаза есть только на «Сегодня»: новая задача — на этот день
+      openInline({ prayerId: task.prayerId, sphere: f.sphere, date: todayISO }, `prayer:${task.prayerId}`);
+    } else {
+      openInline(
+        { sphere: f.sphere, sectionId: latest.current.sectionId ?? '', date: f.date },
+        `after:${task.id}`
+      );
+    }
+  };
+
   return (
     <div ref={rootRef} className="my-1 rounded-xl bg-surface px-3 py-3 shadow-card ring-1 ring-primary/30">
       <TaskComposer
         value={fields}
         onChange={onChange}
-        onSubmit={stopEdit}
+        onSubmit={submit}
         onExpand={() => {
           stopEdit();
           navigate(`/task/${task.id}`);

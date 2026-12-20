@@ -23,7 +23,10 @@ interface TaskRowProps {
   sphereColor?: boolean;
   /** длительность в мета-строке, а не справа (тесные строки) */
   durationInMeta?: boolean;
-  /** «Вт 10:00» перед названием — только в списках сфер и разделов */
+  /**
+   * «Вт 10:00» перед названием (списки сфер и разделов); без него у дела со временем
+   * перед названием только время — «Сегодня», экран дня, «История», блок намаза
+   */
   showPrefix?: boolean;
   /** день списка: у повторяющегося дела отметка относится к этому вхождению (по умолчанию сегодня) */
   day?: string;
@@ -31,7 +34,7 @@ interface TaskRowProps {
   hidePrayer?: boolean;
   /**
    * prayer — внутри зелёного (красного) блока намаза: белый текст в цвет блока, отметка-квадрат
-   * как у прежних пунктов, только название, справа время и ↻; логика та же
+   * как у прежних пунктов: время (если есть) и название, справа ↻; логика та же
    */
   variant?: 'default' | 'prayer';
 }
@@ -56,7 +59,8 @@ export function TaskRow({
   const done = checked ?? isDoneOn(task, day ?? todayISO);
   const inactive = task.status === 'cancelled';
   const note = task.description?.split('\n').find((line) => line.trim())?.trim();
-  const prefix = showPrefix && !prayer ? formatTimePrefix(task, todayISO) : null;
+  /** перед названием: в сферах — день и время, в остальных списках — только время, если оно есть */
+  const prefix = showPrefix && !prayer ? formatTimePrefix(task, todayISO) : task.time ?? null;
   const { getSphere } = useSpheres();
   const ownSphere = getSphere(task.sphere);
   const meta = formatRowMeta(task, { showDate, withSphere: !sphereColor,
@@ -106,11 +110,11 @@ export function TaskRow({
           className="min-w-0 flex-1 py-2 text-left">
           
           <span className={`block truncate text-[14px] leading-snug ${done || inactive ? 'text-white/60 line-through' : 'text-white/95'}`}>
+            {prefix ? <span className="tabular-nums text-white/70">{prefix} </span> : null}
             {task.title}
           </span>
           {note ? <span className="mt-0.5 block truncate text-[12px] text-white/70">{note}</span> : null}
         </button>
-        {task.time ? <span className="shrink-0 text-[12px] tabular-nums text-white/70">{task.time}</span> : null}
         {isRepeating(task) ?
         <span className="shrink-0 text-[11px] leading-none text-white/70" role="img" aria-label="Повторяется">
             ↻
@@ -137,7 +141,7 @@ export function TaskRow({
           }>
           
           {/* [день и время] [иконка сферы] [название] в одном текстовом элементе — обрезаются троеточием вместе */}
-          {prefix ? `${prefix} ` : ''}
+          {prefix ? <span className="tabular-nums">{prefix} </span> : null}
           <SphereIcon
             id={ownSphere.id}
             color={ownSphere.color}

@@ -11,7 +11,7 @@ import { SectionDetail } from '../pages/SectionDetail';
 import { TaskDetail } from '../pages/TaskDetail';
 import { Journal } from '../pages/Journal';
 import { WeekTasks } from '../pages/WeekTasks';
-import type { ChecklistItem, CustomSphere, Section, Task } from '../types';
+import type { ChecklistItem, CustomSphere, JournalEntry, Section, Task } from '../types';
 import type { BlockPlacement } from '../utils/blockPlacement';
 
 /** Последнее состояние приложения — чтобы проверять, что дела действительно созданы */
@@ -21,16 +21,19 @@ export const appState: {
   checklists: Record<string, ChecklistItem[]>;
   blockPlacement: BlockPlacement;
   customSpheres: CustomSphere[];
+  dayEndDone: Record<string, true>;
 } = {
   tasks: [],
   sections: [],
   checklists: {},
   blockPlacement: {},
-  customSpheres: []
+  customSpheres: [],
+  dayEndDone: {}
 };
 
 function Probe() {
-  const { tasks, sections, checklists, blockPlacement, customSpheres } = useApp();
+  const { tasks, sections, checklists, blockPlacement, customSpheres, dayEndDone } = useApp();
+  appState.dayEndDone = dayEndDone;
   appState.tasks = tasks;
   appState.sections = sections;
   appState.customSpheres = customSpheres;
@@ -53,7 +56,7 @@ export const makeTask = (title: string, patch: Partial<Task> = {}): Task => ({
 /** Настоящие экраны приложения с данными пользователя в памяти */
 export function renderApp(
 route: string,
-data: {tasks?: Task[];sections?: Section[];checklists?: Record<string, ChecklistItem[]>;blockPlacement?: BlockPlacement;customSpheres?: CustomSphere[];} = {})
+data: {tasks?: Task[];sections?: Section[];checklists?: Record<string, ChecklistItem[]>;blockPlacement?: BlockPlacement;customSpheres?: CustomSphere[];dayEndDone?: Record<string, true>;journal?: JournalEntry[];prayersByDate?: Record<string, Record<string, boolean>>;} = {})
 {
   const initial = {
     ...emptySnapshot(),
@@ -61,7 +64,10 @@ data: {tasks?: Task[];sections?: Section[];checklists?: Record<string, Checklist
     sections: data.sections ?? [],
     checklists: data.checklists ?? {},
     blockPlacement: data.blockPlacement,
-    customSpheres: data.customSpheres
+    customSpheres: data.customSpheres,
+    dayEndDone: data.dayEndDone,
+    journal: data.journal ?? [],
+    prayersByDate: data.prayersByDate ?? {}
   };
   return render(
     <AppProvider userId="test-user" initial={initial} needsUpload={false} offline={false}>

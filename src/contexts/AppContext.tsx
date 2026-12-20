@@ -105,7 +105,12 @@ interface AppState {
   setTaskStatus: (id: string, status: Task['status']) => void;
   toggleHabit: (id: string) => void;
   addHabit: (input: string | NewHabit) => void;
+  /** сохраняет запись дня за сегодня; «Завершение дня» при этом считается выполненным */
   saveJournal: (entry: Omit<JournalEntry, 'id' | 'date' | 'label'>) => void;
+  /** «Завершение дня» выполнено: { 'YYYY-MM-DD': true } */
+  dayEndDone: Record<string, true>;
+  /** отметить или снять «Завершение дня»; запись дневника не трогается */
+  toggleDayEnd: (date: string) => void;
   getSphere: (id: Sphere['id']) => Sphere;
   /** сферы пользователя (встроенные — в data/spheres) */
   customSpheres: CustomSphere[];
@@ -159,6 +164,7 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
   const [sphereSlots, setSphereSlots] = useState<Partial<Record<SphereId, SphereSlot>>>(
     initial.sphereSlots
   );
+  const [dayEndDone, setDayEndDone] = useState<Record<string, true>>(initial.dayEndDone ?? {});
   const [customSpheres, setCustomSpheres] = useState<CustomSphere[]>(initial.customSpheres ?? []);
   const [blockPlacement, setBlockPlacementState] = useState<BlockPlacement>(initial.blockPlacement ?? {});
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(offline ? 'offline' : 'saved');
@@ -188,9 +194,10 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
       sphereSlots,
       blockPlacement,
       customSpheres,
-      prayerItemsMigrated: initial.prayerItemsMigrated
+      prayerItemsMigrated: initial.prayerItemsMigrated,
+      dayEndDone
     }),
-    [tasks, sections, habits, goals, journalRaw, checklists, prayersByDate, sphereSlots, blockPlacement, customSpheres]
+    [tasks, sections, habits, goals, journalRaw, checklists, prayersByDate, sphereSlots, blockPlacement, customSpheres, dayEndDone]
   );
 
   const snapshotRef = useRef(snapshot);
@@ -507,6 +514,16 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
       }
       return [{ id: `j${Date.now()}`, date, label: 'Сегодня', ...entry }, ...prev];
     });
+    setDayEndDone((prev) => prev[date] ? prev : { ...prev, [date]: true });
+  }, []);
+
+  const toggleDayEnd = useCallback((date: string) => {
+    setDayEndDone((prev) => {
+      const next = { ...prev };
+      if (next[date]) delete next[date];else
+      next[date] = true;
+      return next;
+    });
   }, []);
 
   const allSpheres = useMemo(() => mergeSpheres(customSpheres), [customSpheres]);
@@ -588,6 +605,8 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
     toggleHabit,
     addHabit,
     saveJournal,
+    dayEndDone,
+    toggleDayEnd,
     getSphere,
     customSpheres,
     addSphere,
