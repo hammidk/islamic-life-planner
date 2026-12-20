@@ -154,3 +154,60 @@ describe('п.3: Enter при правке открывает карточку с
     expect(appState.tasks[0].title).toBe('Сайт');
   });
 });
+
+describe('п.4: время перед названием у каждой задачи', () => {
+  /** текст строки названия (без заметки и мета-строки) */
+  const title = (name: string) => {
+    const row = screen.getByLabelText(name);
+    const line = row.querySelector('p, span.block') as HTMLElement;
+    return line.textContent?.replace(/\s+/g, ' ').trim();
+  };
+
+  it('«Сегодня» (окно): только время', () => {
+    renderApp('/today', { tasks: [makeTask('Встреча', { date: TEST_TODAY, time: '18:00' })] });
+    expect(title('Встреча')).toBe('18:00 Встреча');
+  });
+
+  it('«История»: только время', async () => {
+    const user = userEvent.setup();
+    renderApp('/today', { tasks: [makeTask('Звонок', { date: TEST_TODAY, time: '09:00', status: 'done', completedOn: TEST_TODAY })] });
+    await user.click(historyToggle()!);
+    expect(title('Звонок')).toBe('09:00 Звонок');
+  });
+
+  it('сфера: день недели и время; время без даты; дата без времени — день', () => {
+    renderApp('/sphere/rizq', {
+      tasks: [
+      makeTask('С датой', { sphere: 'rizq', date: TEST_TODAY, time: '18:00' }),
+      makeTask('Без даты', { sphere: 'rizq', time: '07:30' }),
+      makeTask('Без времени', { sphere: 'rizq', date: TEST_TODAY }),
+      makeTask('Просто', { sphere: 'rizq' })]
+
+    });
+    expect(title('С датой')).toBe('Вт 18:00 С датой');
+    expect(title('Без даты')).toBe('07:30 Без даты');
+    expect(title('Без времени')).toBe('Вт Без времени');
+    expect(title('Просто')).toBe('Просто');
+  });
+
+  it('блок намаза: время перед названием, ↻ справа; повторяющееся — тоже; без времени — ничего', async () => {
+    const user = userEvent.setup();
+    renderApp('/today', {
+      tasks: [
+      makeTask('Азкары', { sphere: 'faith', prayerId: 'asr', date: TEST_TODAY, time: '15:20', repeat: { kind: 'daily' } }),
+      makeTask('Дуа', { sphere: 'faith', prayerId: 'asr', date: TEST_TODAY })]
+
+    });
+    await user.click(screen.getByRole('button', { name: 'Показать дела: Аср' }));
+    expect(title('Азкары')).toBe('15:20 Азкары');
+    const row = screen.getByLabelText('Азкары');
+    expect(row.textContent?.endsWith('↻')).toBe(true);
+    expect(row.querySelector('.tabular-nums')!.className).toContain('text-white/70');
+    expect(title('Дуа')).toBe('Дуа');
+  });
+
+  it('экран дня: время у повторяющегося дела', () => {
+    renderApp(`/day/${TEST_TODAY}`, { tasks: [makeTask('Тренировка', { date: '2026-10-01', time: '18:00', repeat: { kind: 'daily' } })] });
+    expect(title('Тренировка')).toBe('18:00 Тренировка');
+  });
+});

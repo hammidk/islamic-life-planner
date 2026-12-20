@@ -262,12 +262,12 @@ describe('variant: внутри блока — как прежние пункт�
     sphere: 'faith', prayerId: 'asr', date: TEST_TODAY, time: '15:30', repeat: { kind: 'daily' }, description: 'после салама\nвторая строка'
   });
 
-  it('в блоке: только название, заметка 12px, справа время и ↻; без сферы, префикса и мета-строки; цвет блока', async () => {
+  it('в блоке: время и название, заметка 12px, справа ↻; без сферы, дня недели и мета-строки; цвет блока', async () => {
     const user = userEvent.setup();
     renderApp('/today', { tasks: [habit()] });
     await openBlock(user, 'Аср');
     const row = screen.getByLabelText('Азкары');
-    expect(row.textContent).toBe('Азкарыпосле салама15:30↻');
+    expect(row.textContent).toBe('15:30 Азкарыпосле салама↻');
     expect(row.className).toContain('bg-primary');
     expect(row.className).not.toContain('bg-surface');
     expect(row.querySelector('svg.lucide-layers, svg.lucide-compass')).toBeNull();
