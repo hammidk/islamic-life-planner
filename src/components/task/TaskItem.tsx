@@ -5,6 +5,7 @@ import { Checklist } from '../Checklist';
 import { SwipeRow } from './SwipeRow';
 import type { DragRowState } from './SortableList';
 import { InlineEdit } from './InlineEdit';
+import { InlineCreate } from './InlineCreate';
 import { useApp } from '../../contexts/AppContext';
 import { useQuickAdd } from '../../contexts/QuickAddContext';
 import { useLive } from '../../contexts/LiveDataContext';
@@ -80,6 +81,10 @@ export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onInd
   const [open, setOpen] = useState(false);
 
   if (editingId === task.id) return <InlineEdit task={task} />;
+
+  /** карточка создания сразу под этой строкой — после Enter в её правке */
+  const afterSlot =
+  task.prayerId ? null : <InlineCreate slot={`after:${task.id}`} variant={look.variant} />;
 
   const items = checklists[task.id] ?? [];
   const hasChildren = tasks.some((t) => t.parentId === task.id && t.status !== 'cancelled');
@@ -158,6 +163,7 @@ export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onInd
           <Checklist targetId={task.id} surface={look.surface === 'bg-canvas' ? 'bg-canvas' : 'bg-[#F0F1F1]'} />
         </div> :
       null}
+      {afterSlot}
     </div>);
 
 }

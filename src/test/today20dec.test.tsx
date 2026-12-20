@@ -99,3 +99,58 @@ describe('п.2: «Завершение дня» — кружок выполня�
     expect(normalize({ journal: [{ id: 'j', date: TEST_TODAY }] })!.dayEndDone).toEqual({ [TEST_TODAY]: true });
   });
 });
+
+describe('п.3: Enter при правке открывает карточку следующей задачи', () => {
+  it('блок Магриб: правка второй задачи, Enter — сохранено, открыта карточка с prayerId и фокусом; третья задача', async () => {
+    const user = userEvent.setup();
+    const a = makeTask('Азкары', { sphere: 'faith', prayerId: 'maghrib', date: TEST_TODAY });
+    const b = makeTask('Сунна', { sphere: 'faith', prayerId: 'maghrib', date: TEST_TODAY });
+    renderApp('/today', { tasks: [a, b] });
+    await user.click(screen.getByRole('button', { name: 'Показать дела: Магриб' }));
+    await user.click(within(screen.getByLabelText('Сунна')).getByRole('button', { name: /^Сунна/ }));
+    const edit = screen.getByDisplayValue('Сунна') as HTMLInputElement;
+    await user.clear(edit);
+    await user.type(edit, 'Сунна 2 ракаата{Enter}');
+
+    expect(appState.tasks.find((t) => t.id === b.id)!.title).toBe('Сунна 2 ракаата');
+    const card = screen.getByPlaceholderText('Новый пункт') as HTMLInputElement;
+    expect(document.activeElement).toBe(card);
+    expect(card.value).toBe('');
+
+    await user.type(card, 'Дуа{Enter}');
+    const third = appState.tasks.find((t) => t.title === 'Дуа')!;
+    expect(third).toMatchObject({ prayerId: 'maghrib', sphere: 'faith', date: TEST_TODAY });
+    expect(appState.tasks).toHaveLength(3);
+    const again = screen.getByPlaceholderText('Новый пункт') as HTMLInputElement;
+    expect(again.value).toBe('');
+    expect(document.activeElement).toBe(again);
+  });
+
+  it('вне блока: карточка открывается под строкой, со сферой и разделом правимой задачи', async () => {
+    const user = userEvent.setup();
+    const t = makeTask('Сайт', { sphere: 'rizq', sectionId: 's1', time: '10:00', date: TEST_TODAY, repeat: { kind: 'daily' } });
+    renderApp('/sphere/rizq', { sections: [{ id: 's1', sphere: 'rizq', title: 'Работа' }], tasks: [t] });
+    // вторая кнопка строки — название (первая — кружок)
+    await user.click(within(screen.getByLabelText('Сайт')).getAllByRole('button')[1]);
+    await user.type(screen.getByDisplayValue('Сайт'), '{Enter}');
+    const card = screen.getByPlaceholderText('Новое дело') as HTMLInputElement;
+    expect(document.activeElement).toBe(card);
+    // сразу под строкой правленой задачи
+    expect(screen.getByLabelText('Сайт').closest('div.relative')!.parentElement!.parentElement!.contains(card)).toBe(true);
+    await user.type(card, 'Макет{Enter}');
+    // время, повтор сбрасываются; сфера, раздел, дата — от правимой
+    expect(appState.tasks.find((x) => x.title === 'Макет')).toMatchObject({ sphere: 'rizq', sectionId: 's1', date: TEST_TODAY, time: undefined, repeat: undefined });
+  });
+
+  it('пустое название и Enter: правка закрывается без новой карточки', async () => {
+    const user = userEvent.setup();
+    renderApp('/sphere/rizq', { tasks: [makeTask('Сайт', { sphere: 'rizq' })] });
+    // вторая кнопка строки — название (первая — кружок)
+    await user.click(within(screen.getByLabelText('Сайт')).getAllByRole('button')[1]);
+    const edit = screen.getByDisplayValue('Сайт');
+    await user.clear(edit);
+    await user.type(edit, '{Enter}');
+    expect(screen.queryByPlaceholderText('Новое дело')).toBeNull();
+    expect(appState.tasks[0].title).toBe('Сайт');
+  });
+});
