@@ -162,6 +162,10 @@ function normalizeRaw(raw: unknown): UserSnapshot | null {
       next = { ...next };
       delete next.prayerId;
     }
+    if ('after' in next && typeof next.after !== 'string') {
+      next = { ...next };
+      delete next.after;
+    }
     if ('doneDates' in next) {
       // отметки вхождений повторов: только корректные даты не старше 60 дней
       const doneDates = pruneDoneDates(next.doneDates, todayISO());

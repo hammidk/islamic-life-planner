@@ -26,6 +26,10 @@ export interface TaskDraft {
   parentId?: string;
   /** дело встанет сразу под этим */
   after?: InsertAfter;
+  /** на «Сегодня» без времени стоит под этим элементом расписания (Task.after) */
+  anchor?: string;
+  /** список дня, где дела идут по времени: следующее без времени держится под этим */
+  dayList?: boolean;
   /** подпункты будущего дела; id — только для правки в черновике */
   checklist: {id: string;title: string;}[];
 }

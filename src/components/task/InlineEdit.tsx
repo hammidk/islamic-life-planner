@@ -8,6 +8,7 @@ import { isRepeating } from '../../utils/occurrence';
 import { useLive } from '../../contexts/LiveDataContext';
 import { useOutsideTap } from '../../hooks/useOutsideTap';
 import { periodForTime } from '../../utils/prayer';
+import { taskAnchor } from '../../utils/planAnchors';
 import type { Task } from '../../types';
 
 const fieldsOf = (task: Task): ComposerFields => ({
@@ -90,9 +91,10 @@ export function InlineEdit({ task, place }: {task: Task; /** нет — Enter т
 
   /**
    * Enter: правка сохраняется, и сразу под делом открывается пустая строка — даже если название
-   * не меняли. Сфера, раздел, намаз и родитель — от этого дела; длительность, повтор и заметка
-   * пустые. Дата — открытый день (в сферах — дата дела, у повтора сегодня), у дела без даты её
-   * нет и у нового. Время — только там, где список идёт по времени.
+   * не меняли. Сфера, раздел, намаз и родитель — от этого дела;
+   * время, длительность, повтор и заметка пустые. Дата — открытый день (в сферах — дата дела,
+   * у повтора сегодня), у дела без даты её нет и у нового. Там, где список идёт по времени,
+   * новое держится под этим делом полем after.
    */
   const submit = () => {
     const { fields: f, sectionId: section } = latest.current;
@@ -102,16 +104,17 @@ export function InlineEdit({ task, place }: {task: Task; /** нет — Enter т
     }
     const repeating = isRepeating(f);
     const date = place.day ? f.date || repeating ? place.day : '' : repeating ? todayISO : f.date;
-    const keepTime = place.byTime && Boolean(f.time);
+    const anchor = !place.byTime ? undefined : f.time ? taskAnchor(task.id) : task.after;
     continueAfter(
       {
         sphere: f.sphere,
         sectionId: section ?? '',
         date,
-        time: keepTime ? f.time : '',
         prayerId: task.prayerId,
         parentId: task.parentId,
-        after: { id: task.id, following: place.following, keepTime }
+        anchor,
+        dayList: place.byTime,
+        after: { id: task.id, following: place.following }
       },
       save
     );

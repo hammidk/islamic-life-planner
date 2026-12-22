@@ -187,9 +187,10 @@ describe('что наследует новая задача', () => {
     created.forEach((t) => expect(t).toMatchObject({ prayerId: 'asr', sphere: 'faith', date: TEST_TODAY }));
   });
 
-  it('время: на «Сегодня» — как у текущей, в сфере — пустое', async () => {
-    const day = await chain({ route: '/today', tasks: [makeTask('А', { sphere: 'health', date: TEST_TODAY, time: '16:00' })] }, 'А');
-    day.forEach((t) => expect(t.time).toBe('16:00'));
+  it('время не наследуется: на «Сегодня» новая держится под текущей полем after', async () => {
+    const a = makeTask('А', { sphere: 'health', date: TEST_TODAY, time: '16:00' });
+    const day = await chain({ route: '/today', tasks: [a] }, 'А');
+    day.forEach((t) => expect(t).toMatchObject({ time: undefined, date: TEST_TODAY, after: `task:${a.id}` }));
   });
 
   it('в сфере время не наследуется', async () => {

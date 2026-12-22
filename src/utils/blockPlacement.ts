@@ -30,8 +30,12 @@ export function planItemId(windowId: string, item: PlanItem): string {
   }
 }
 
-/** «Свободно» сдвигается со временем — опорой для блока не годится */
-const isStable = (id: string) => !id.startsWith('free:');
+/** «Свободно» сдвигается со временем, а раздел стоит по своему правилу — опорой для блока не годятся */
+const isStable = (id: string) => !id.startsWith('free:') && !id.startsWith('section:');
+
+/** дело без времени: стоит под намазом или другим делом (см. planAnchors), а не по времени */
+export const isAnchoredItem = (item: PlanItem | undefined) => 
+item?.kind === 'task' && !item.task.time && Boolean(item.task.after);
 
 const blockId = (sphere: MovableBlock) => `list:${sphere}`;
 
@@ -68,15 +72,17 @@ today: Partial<Record<MovableBlock, BlockSpot>> | undefined)
     from.items = from.items.filter((i) => i !== item);
     if (spot.afterId !== null) {
       at = target.items.findIndex((i) => planItemId(target!.id, i) === spot.afterId) + 1;
+      // дела, созданные под намазом или делом, остаются сразу под ним
+      if (!isAnchoredItem(target.items[at - 1])) while (isAnchoredItem(target.items[at])) at += 1;
     }
     target.items.splice(at, 0, item);
   });
   return windows;
 }
 
-/** Порядок элементов расписания одной строкой (для «Поднять»/«Опустить») */
+/** Порядок элементов расписания одной строкой (для «Поднять»/«Опустить»); дела под опорой — часть опоры */
 export function flattenPlan(plan: PlanWindow[]): string[] {
-  return plan.flatMap((w) => w.items.map((i) => planItemId(w.id, i)));
+  return plan.flatMap((w) => w.items.filter((i) => !isAnchoredItem(i)).map((i) => planItemId(w.id, i)));
 }
 
 /**

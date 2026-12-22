@@ -24,6 +24,8 @@ import type { UserSnapshot } from '../utils/userData';
 import type { BlockPlacement, BlockSpot, MovableBlock } from '../utils/blockPlacement';
 import { isRepeating, occursOn, toggleDoneDate, withDefaultDate } from '../utils/occurrence';
 import { insertTaskAfter } from '../utils/insertAfter';
+import { anchorAfterRemoval, windowIdForTime } from '../utils/planAnchors';
+import { getLive } from '../utils/live';
 import type { InsertAfter } from '../utils/insertAfter';
 import { createSphere, deleteSphere, mergeSpheres, resolveSphere, updateSphere } from '../utils/spheres';
 import type { SphereInput, SphereResult } from '../utils/spheres';
@@ -51,7 +53,7 @@ export type NewTask = Omit<Task, 'id' | 'status' | 'sphere' | 'period'> & {
   /** id существующей задачи, с которой новая выполняется параллельно */
   parallelWithId?: string;
   /** поставить сразу под этим делом; без него — в конец */
-  after?: InsertAfter;
+  insertAfter?: InsertAfter;
 };
 
 export type NewHabit = Pick<
@@ -141,6 +143,12 @@ interface AppProviderProps {
 const AppContext = createContext<AppState | null>(null);
 
 const SAVE_DELAY = 1500;
+
+/** окно намаза, в котором стоит дело с этим временем */
+const anchorWindow = (time: string): string | null => {
+  const { prayers, tahajjud } = getLive();
+  return windowIdForTime(prayers, tahajjud.start, time);
+};
 
 /** Подпись записи дневника относительно сегодняшнего дня */
 function journalLabel(date: string, today: string): string {
@@ -323,7 +331,7 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
   const fallbackPeriodRef = useRef<PeriodId>(currentPeriod.id);
   fallbackPeriodRef.current = currentPeriod.id;
 
-  const addTask = useCallback(({ parallelWithId, after, ...task }: NewTask): string => {
+  const addTask = useCallback(({ parallelWithId, insertAfter, ...task }: NewTask): string => {
     const id = `t${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     setTasks((prev) => {
       const partner = parallelWithId ? prev.find((t) => t.id === parallelWithId) : undefined;
@@ -345,7 +353,7 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
         id,
         status: 'open'
       };
-      return after ? insertTaskAfter(updated, created, after) : [...updated, created];
+      return insertAfter ? insertTaskAfter(updated, created, insertAfter) : [...updated, created];
 
     });
     return id;
@@ -443,7 +451,13 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
           }
         });
       }
-      return prev.filter((t) => !removed.has(t.id));
+      return prev.
+      filter((t) => !removed.has(t.id)).
+      map((t) => {
+        // дела под удалённым остаются в том же окне
+        const after = t.after ? anchorAfterRemoval(prev, removed, t.after, anchorWindow) : undefined;
+        return after === t.after ? t : { ...t, after };
+      });
     });
   }, []);
 

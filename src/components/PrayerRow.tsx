@@ -20,6 +20,8 @@ interface PrayerRowProps {
   isCurrent?: boolean;
   /** время намаза почти вышло, а он не отмечен */
   isLate?: boolean;
+  /** тап по названию: дело сразу под намазом, вне блока */
+  onTitle: () => void;
 }
 
 /** пауза, чтобы отметка была видна перед исчезновением блока */
@@ -27,11 +29,12 @@ const HIDE_DELAY = 450;
 
 /**
  * Намаз в хронологии дня: сплошной блок от края до края экрана (компенсирует отступ Shell).
+ * Тап по названию — новое дело под намазом (вне блока), по стрелке — раскрыть блок.
  * Отмеченный намаз исчезает из списка — отметка остаётся в prayersDone.
  * Внутри — задачи этого намаза (prayerId) на этот день: создаются той же карточкой и рисуются
  * той же строкой, что и обычные дела, в оформлении variant="prayer" (как прежние пункты).
  */
-export function PrayerRow({ id, name, time, day, hint, isCurrent = false, isLate = false }: PrayerRowProps) {
+export function PrayerRow({ id, name, time, day, hint, isCurrent = false, isLate = false, onTitle }: PrayerRowProps) {
   const { togglePrayer, tasks, addTask } = useApp();
   const { openInline } = useQuickAdd();
   const [open, setOpen] = useState(false);
@@ -79,12 +82,19 @@ export function PrayerRow({ id, name, time, day, hint, isCurrent = false, isLate
 
           null}
         </button>
-        <p className="min-w-0 flex-1 truncate text-[15px]">
+        <button
+          type="button"
+          onClick={onTitle}
+          aria-label={`Добавить дело под намазом: ${name}`}
+          // область нажатия 44px при прежней высоте блока
+          className="-my-3 min-w-0 flex-1 py-3 text-left">
+          <p className="truncate text-[15px]">
           {/* сначала время, затем название: «06:18 Фаджр», у Тахаджуда «03:24 — 04:45 Тахаджуд» */}
           <span className="tabular-nums text-white/85">{time}</span>{' '}
           <span className="font-semibold">{name}</span>
           {hint ? <span className="text-[12.5px] text-white/70"> · {hint}</span> : null}
-        </p>
+          </p>
+        </button>
         {isCurrent ?
         <span className="shrink-0 text-[12px] font-medium text-white/85">Сейчас</span> :
         null}

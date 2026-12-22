@@ -1,3 +1,4 @@
+import { taskAnchor } from './planAnchors';
 import type { Task } from '../types';
 
 /** Любой узел дерева: дело или пункт чек-листа */
@@ -75,12 +76,13 @@ export function moveUnder(tasks: Task[], id: string, newParentId: string): TreeR
   const parent = tasks.find((t) => t.id === newParentId) as Task;
   const siblings = childrenOf(tasks, newParentId).filter((t) => t.id !== id);
   const order = siblings.reduce((max, t) => Math.max(max, t.order ?? 0), parent.order ?? 0) + 1;
+  const after = parent.time ? taskAnchor(parent.id) : parent.after;
   return {
     ok: true,
     tasks: tasks.map((t) =>
     t.id === id ?
-    // подзадача задачи намаза остаётся в его блоке
-    { ...t, parentId: newParentId, sphere: parent.sphere, sectionId: parent.sectionId, prayerId: parent.prayerId, order } :
+    // подзадача задачи намаза остаётся в его блоке, а дела между намазами — рядом с родителем
+    { ...t, parentId: newParentId, sphere: parent.sphere, sectionId: parent.sectionId, prayerId: parent.prayerId, after, order } :
     t
     )
   };
@@ -101,12 +103,13 @@ export function outdent(tasks: Task[], id: string, following: string[] = []): Ta
   if (!task?.parentId) return tasks;
   const parent = tasks.find((t) => t.id === task.parentId);
   if (!parent) return tasks.map((t) => t.id === id ? { ...t, parentId: undefined } : t);
+  const out = { parentId: undefined, after: parent.after ?? task.after };
   const base = parent.order ?? 0;
   const below = new Set(following);
   if (tasks.some((t) => below.has(t.id) && (t.order ?? 0) === base)) {
     // у дел ниже тот же порядок, что у родителя (старые данные): без сдвига между ними не встать
     return tasks.map((t) => {
-      if (t.id === id) return { ...t, parentId: undefined, order: base + 1 };
+      if (t.id === id) return { ...t, ...out, order: base + 1 };
       const order = t.order ?? 0;
       return order > base || below.has(t.id) && order === base ? { ...t, order: order + 2 } : t;
     });
@@ -116,7 +119,7 @@ export function outdent(tasks: Task[], id: string, following: string[] = []): Ta
   filter((t) => t.id !== id && t.id !== parent.id && !t.parentId && (t.order ?? 0) > base).
   reduce<number | null>((min, t) => min === null ? t.order ?? 0 : Math.min(min, t.order ?? 0), null);
   const order = next === null ? base + 1 : (base + next) / 2;
-  return tasks.map((t) => t.id === id ? { ...t, parentId: undefined, order } : t);
+  return tasks.map((t) => t.id === id ? { ...t, ...out, order } : t);
 }
 
 /** Строка списка: верхний узел и его потомки из этого же списка */
