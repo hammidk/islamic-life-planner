@@ -158,7 +158,7 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
     return id;
   }, [draft, addTask, addChecklistItem]);
 
-  /** быстрый лист и карточка вверху списка: после добавления — новая пустая с тем же контекстом */
+  /** после добавления — новое пустое поле с тем же контекстом: в листе на том же месте, в списке — под делом */
   const commitAndContinue = useCallback((): boolean => {
     // следующая карточка наследует сферу, раздел, дату и намаз; время, длительность, повтор и заметка сбрасываются
     const next: Partial<TaskDraft> = {
@@ -173,32 +173,34 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       baselineRef.current = JSON.stringify({ ...emptyDraft(), ...preset });
       resetDraft(preset);
     };
-    const { after } = draft;
-    if (!after) {
+    if (mode !== 'inline') {
       if (!commit()) return false;
       start(next);
       return true;
     }
 
-    /* цепочка под делом: созданное остаётся на месте, пустая строка встаёт под ним */
+    /* цепочка в списке: созданное дело встаёт на место, пустая строка — сразу под ним */
+    const { after } = draft;
     const opened = presetRef.current;
+    const slot = inlineSlot;
     let created: string | null = null;
     flushSync(() => {
       created = commit();
       if (!created) return;
-      start({ ...next, time: after.keepTime ? draft.time : '', after: { id: created, keepTime: after.keepTime } });
+      start({ ...next, time: after?.keepTime ? draft.time : '', after: { id: created, keepTime: after?.keepTime } });
       setInlineSlot(afterSlot(created));
     });
     if (!created) return false;
     if (!inlineCardShown()) {
-      // новому делу выбрали другой день или сферу, в этом списке его нет — строка остаётся где была
+      // нового дела в этом списке не видно (другой день, другая сфера, список свёрнут) — строка остаётся где была
       flushSync(() => {
-        start(opened);
-        setInlineSlot(afterSlot(after.id));
+        // время карточки «Свободно» относилось только к первому делу
+        start(after ? opened : { ...opened, ...next });
+        setInlineSlot(slot);
       });
     }
     return true;
-  }, [commit, draft, resetDraft]);
+  }, [commit, draft, resetDraft, mode, inlineSlot]);
 
   const saveFull = useCallback(() => {
     setConfirm(false);

@@ -13,10 +13,13 @@ export function QuickAddRow({ placeholder, onAdd }: QuickAddRowProps) {
 
   const submit = () => {
     const name = title.trim();
-    if (name) {
-      onAdd(name);
-      setTitle('');
+    if (!name) {
+      // пустое название: ничего не создаём, клавиатура закрывается
+      inputRef.current?.blur();
+      return;
     }
+    onAdd(name);
+    setTitle('');
     // то же поле остаётся в фокусе — можно сразу вводить следующее дело
     inputRef.current?.focus();
     inputRef.current?.scrollIntoView({ block: 'nearest' });
