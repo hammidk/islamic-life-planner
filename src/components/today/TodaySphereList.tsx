@@ -6,6 +6,7 @@ import { PopoverMenu } from '../ui/PopoverMenu';
 import { clickSuppressed } from '../../utils/dragState';
 import { DayTaskList } from '../DayTaskList';
 import { SphereIcon } from '../SphereIcon';
+import { blockDragId } from './BlockDragLayer';
 import { useApp } from '../../contexts/AppContext';
 import { useSpheres } from '../../hooks/useSpheres';
 import { fromMinutes } from '../../utils/prayer';
@@ -102,7 +103,7 @@ export function TodaySphereList({
   const surface = slot ? RIZQ_SLOT_SURFACE : 'bg-canvas';
   const draggable = movable && !slot;
   const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({
-    id: `block:${sphereId}`,
+    id: blockDragId(`list:${sphereId}`),
     disabled: !draggable
   });
 

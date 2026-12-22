@@ -102,17 +102,23 @@ export function shiftPlacement(order: string[], sphere: MovableBlock, dir: 'up' 
   return { afterId: stable[index + 1] };
 }
 
+/** Сколько элементов остаётся выше отпущенного на высоте y блока */
+export function dropIndex(rects: {top: number;bottom: number;}[], y: number): number {
+  const next = rects.findIndex((r) => (r.top + r.bottom) / 2 > y);
+  return next === -1 ? rects.length : next;
+}
+
 /**
  * Куда встанет блок, отпущенный на высоте y: перед первым элементом, середина которого
  * ниже пальца. rects — элементы расписания по порядку, без самого блока.
  */
 export function placementFromPoint(rects: {id: string;top: number;bottom: number;}[], y: number): {spot: BlockSpot;lineY: number;} {
-  const next = rects.findIndex((r) => (r.top + r.bottom) / 2 > y);
-  const prevIndex = next === -1 ? rects.length - 1 : next - 1;
+  const next = dropIndex(rects, y);
+  const prevIndex = next - 1;
   let anchor = prevIndex;
   while (anchor >= 0 && !isStable(rects[anchor].id)) anchor -= 1;
   const lineY =
-  next === -1 ?
+  next === rects.length ?
   rects.length > 0 ? rects[rects.length - 1].bottom : y :
   prevIndex >= 0 ?
   (rects[prevIndex].bottom + rects[next].top) / 2 :

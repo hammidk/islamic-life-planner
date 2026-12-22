@@ -12,7 +12,7 @@ import { InlineCreate } from '../components/task/InlineCreate';
 import { formatDateLabel } from '../utils/calendar';
 import { formatDuration, fromMinutes, getPrayerState, taskAxisMinutes } from '../utils/prayer';
 import { buildTodayPlan } from '../utils/todayPlan';
-import { applySectionPlacement, sectionTasksOn, todaySections } from '../utils/sectionPlacement';
+import { applySectionPlacement, sectionTasksOn, shiftSection, spotBelow, todaySections } from '../utils/sectionPlacement';
 import type { LayerWindow } from '../utils/sectionPlacement';
 import { TodaySection } from '../components/today/TodaySection';
 import { NewSection } from '../components/sphere/NewSection';
@@ -211,6 +211,7 @@ function TodayView({ date }: {date: string;}) {
     toggleDayEnd,
     sections,
     addSection,
+    placeSection,
     sphereSlots,
     blockPlacement,
     setBlockPlacement
@@ -321,12 +322,16 @@ function TodayView({ date }: {date: string;}) {
       flush();
       if (item.kind === 'section') {
         const { section } = item;
+        const up = plan ? shiftSection(plan, sections, tasks, section.id, 'up') : undefined;
+        const down = plan ? shiftSection(plan, sections, tasks, section.id, 'down') : undefined;
         out.push(
           <TodaySection
             key={`section-${section.id}`}
             section={section}
             tasks={sectionTasksOn(tasks, section.id, date).sort(compareOrder)}
-            day={date} />
+            day={date}
+            onUp={up ? () => placeSection(section.id, up) : undefined}
+            onDown={down ? () => placeSection(section.id, down) : undefined} />
 
         );
       } else
@@ -421,7 +426,10 @@ function TodayView({ date }: {date: string;}) {
         )}
         </div> :
 
-      <BlockDragLayer onDrop={(sphere, spot) => setBlockPlacement(date, sphere, spot)}>
+      <BlockDragLayer
+        onDrop={(sphere, spot) => setBlockPlacement(date, sphere, spot)}
+        sections={sections}
+        onDropSection={(id, above) => placeSection(id, spotBelow(above, sections, tasks))}>
           {layers.map((w) =>
         <div key={w.id}>
               {renderItems(

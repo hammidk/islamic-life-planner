@@ -26,6 +26,8 @@ import { isRepeating, occursOn, toggleDoneDate, withDefaultDate } from '../utils
 import { insertTaskAfter } from '../utils/insertAfter';
 import { anchorAfterRemoval, windowIdForTime } from '../utils/planAnchors';
 import { getLive } from '../utils/live';
+import { placeSectionIn } from '../utils/sectionPlacement';
+import type { SectionSpot } from '../utils/sectionPlacement';
 import { collectSubtree } from '../utils/taskTree';
 import type { InsertAfter } from '../utils/insertAfter';
 import { createSphere, deleteSphere, mergeSpheres, resolveSphere, updateSphere } from '../utils/spheres';
@@ -78,6 +80,8 @@ interface AppState {
   /** today — раздел показывается на «Сегодня» в этом месте */
   addSection: (sphere: SphereId, title: string, today?: Section['today']) => string;
   renameSection: (id: string, title: string) => void;
+  /** переносит раздел по расписанию «Сегодня» */
+  placeSection: (id: string, spot: SectionSpot) => void;
   /** удаляет раздел; его дела остаются в сфере без раздела */
   removeSection: (id: string) => void;
   updateTask: (id: string, patch: Partial<Omit<Task, 'id'>>) => void;
@@ -326,6 +330,10 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
 
   const renameSection = useCallback((id: string, title: string) => {
     setSections((prev) => prev.map((s) => s.id === id ? { ...s, title } : s));
+  }, []);
+
+  const placeSection = useCallback((id: string, spot: SectionSpot) => {
+    setSections((prev) => placeSectionIn(prev, id, spot));
   }, []);
 
   const removeSection = useCallback((id: string) => {
@@ -619,6 +627,7 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
     sections,
     addSection,
     renameSection,
+    placeSection,
     removeSection,
     updateTask,
     deleteTask,

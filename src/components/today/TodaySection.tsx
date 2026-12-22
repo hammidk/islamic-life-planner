@@ -1,11 +1,15 @@
 import { useRef, useState } from 'react';
+import { useDndMonitor, useDraggable } from '@dnd-kit/core';
 import { ChevronDownIcon, MoreHorizontalIcon } from 'lucide-react';
+import { blockDragId } from './BlockDragLayer';
 import { PopoverMenu } from '../ui/PopoverMenu';
 import { DayTaskList } from '../DayTaskList';
 import { QuickAddRow } from '../sphere/QuickAddRow';
 import { useApp } from '../../contexts/AppContext';
-import { useLongPress } from '../../hooks/useLongPress';
 import { askConfirm } from '../../utils/confirm';
+import { STILL_DISTANCE } from '../../utils/dragDrop';
+import { clickSuppressed } from '../../utils/dragState';
+import { sectionItemId } from '../../utils/sectionPlacement';
 import { isSubmitEnter } from '../../utils/keyboard';
 import { usePersistentFlag } from '../../utils/localPrefs';
 import type { RepeatRule, Section, Task } from '../../types';
@@ -18,19 +22,31 @@ interface TodaySectionProps {
   /** открытые дела раздела на этот день вместе с подзадачами, по порядку */
   tasks: Task[];
   day: string;
+  /** «Поднять» / «Опустить» на один элемент расписания; undefined — некуда */
+  onUp?: () => void;
+  onDown?: () => void;
 }
 
 /**
  * Раздел в расписании «Сегодня»: заголовок со стрелкой и счётчиком, под ним карточка с делами
- * и строка «Дело в «Название»». Меню — долгое нажатие на заголовок или «⋯».
+ * и строка «Дело в «Название»». Долгое нажатие на заголовок: потянуть — перенос по расписанию,
+ * отпустить на месте — меню (оно же по «⋯»).
  */
-export function TodaySection({ section, tasks, day }: TodaySectionProps) {
+export function TodaySection({ section, tasks, day, onUp, onDown }: TodaySectionProps) {
   const { addTask, renameSection, removeSection } = useApp();
   const [collapsed, toggle] = usePersistentFlag(`ilp.today.collapsed.section.${section.id}`, false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [name, setName] = useState<string | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
-  const press = useLongPress(() => setMenuOpen(true));
+  const pointerType = useRef('');
+  const dragId = blockDragId(sectionItemId(section.id));
+  const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({ id: dragId, disabled: name !== null });
+  // взяли и отпустили не сдвинув — это долгое нажатие
+  useDndMonitor({
+    onDragEnd: ({ active, delta }) => {
+      if (active.id === dragId && Math.abs(delta.x) < STILL_DISTANCE && Math.abs(delta.y) < STILL_DISTANCE) setMenuOpen(true);
+    }
+  });
   const { title } = section;
 
   const saveName = () => {
@@ -44,9 +60,32 @@ export function TodaySection({ section, tasks, day }: TodaySectionProps) {
   };
 
   return (
-    <section data-plan-id={`section:${section.id}`} aria-label={title} className="relative bg-canvas pb-3 pt-1">
+    <section
+      ref={setNodeRef}
+      data-plan-id={sectionItemId(section.id)}
+      aria-label={title}
+      className={`relative bg-canvas pb-3 pt-1 transition-opacity duration-150 ${isDragging ? 'opacity-40' : ''}`}>
+
       {name === null ?
-      <div {...press} className="row-gesture flex items-center gap-1.5 py-2">
+      <div
+        ref={setActivatorNodeRef}
+        {...listeners}
+        onPointerDownCapture={(e) => {
+          pointerType.current = e.pointerType;
+        }}
+        onClickCapture={(e) => {
+          // после переноса тап по заголовку не срабатывает
+          if (clickSuppressed()) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          // правая кнопка мыши — то же меню; на телефоне его открывает долгое нажатие
+          if (pointerType.current !== 'touch') setMenuOpen(true);
+        }}
+        className="row-gesture flex items-center gap-1.5 py-2">
           <button
           type="button"
           onClick={toggle}
@@ -93,13 +132,20 @@ export function TodaySection({ section, tasks, day }: TodaySectionProps) {
       <PopoverMenu
         open={menuOpen}
         anchor={menuRef.current}
-        items={[{ key: 'rename', label: 'Переименовать' }, { key: 'delete', label: 'Удалить раздел' }]}
+        items={[
+        ...(onUp ? [{ key: 'up', label: 'Поднять' }] : []),
+        ...(onDown ? [{ key: 'down', label: 'Опустить' }] : []),
+        { key: 'rename', label: 'Переименовать' },
+        { key: 'delete', label: 'Удалить раздел' }]
+        }
         label={`Меню раздела «${title}»`}
         onClose={() => setMenuOpen(false)}
         onSelect={(key) => {
           setMenuOpen(false);
           if (key === 'rename') setName(title);else
-          if (key === 'delete') void remove();
+          if (key === 'delete') void remove();else
+          if (key === 'up') onUp?.();else
+          onDown?.();
         }} />
 
       {!collapsed ?
