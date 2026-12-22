@@ -50,7 +50,7 @@ export function NewSection({ onCreate, label = 'Новый раздел', varian
           if (e.key === 'Escape') setTitle(null);
         }}
         enterKeyHint="done"
-        placeholder={variant === 'dashed' ? 'Например, «Утренние привычки»' : 'Название раздела, например «Ремонт»'}
+        placeholder={variant === 'dashed' ? 'Название раздела' : 'Название раздела, например «Ремонт»'}
         aria-label="Название раздела"
         className="min-w-0 flex-1 bg-transparent text-[16px] text-ink placeholder:text-muted/80 focus:outline-none" />
 
