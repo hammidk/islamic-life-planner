@@ -191,15 +191,7 @@ export function SphereDetail() {
       }
 
       <div className="space-y-6">
-        {unsectioned.length > 0 || sphereSections.length === 0 ?
-        <SectionBlock
-          tasks={unsectioned}
-          subtasksOf={subtasksOf}
-          onMove={onMove}
-          onAdd={(title) => quickAdd(title)} /> :
-
-        null}
-
+        {/* сначала разделы, ниже — дела без раздела */}
         {sphereSections.map((section) =>
         <SectionBlock
           key={section.id}
@@ -214,6 +206,15 @@ export function SphereDetail() {
           onAdd={(title) => quickAdd(title, section.id)} />
 
         )}
+
+        {unsectioned.length > 0 || sphereSections.length === 0 ?
+        <SectionBlock
+          tasks={unsectioned}
+          subtasksOf={subtasksOf}
+          onMove={onMove}
+          onAdd={(title) => quickAdd(title)} /> :
+
+        null}
       </div>
 
       <button

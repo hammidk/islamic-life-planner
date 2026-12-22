@@ -79,7 +79,7 @@ function NestedSection({
 
 /**
  * «Удел» или «Прочее» на «Сегодня»: сворачивается по шеврону (состояние запоминается),
- * заголовок ведёт на страницу сферы. У «Удела» внутри: дела без раздела, затем разделы.
+ * заголовок ведёт на страницу сферы. У «Удела» внутри: разделы, ниже — дела без раздела.
  * Перенос: долгое нажатие на заголовок и перетаскивание или меню «⋯» (Поднять / Опустить /
  * Вернуть на место). Положение действует только сегодня.
  */
@@ -193,9 +193,6 @@ export function TodaySphereList({
 
       {!collapsed ?
       <div className="pb-1 pl-[26px]">
-          {unsectioned.length > 0 ?
-        <DayTaskList tasks={unsectioned} divider="divide-line" surface={surface} showDate={false} hideDone /> :
-        null}
           {ownSections.map((section) =>
         <NestedSection
           key={section.id}
@@ -205,6 +202,9 @@ export function TodaySphereList({
           surface={surface} />
 
         )}
+          {unsectioned.length > 0 ?
+        <DayTaskList tasks={unsectioned} divider="divide-line" surface={surface} showDate={false} hideDone /> :
+        null}
         </div> :
       null}
     </div>);
