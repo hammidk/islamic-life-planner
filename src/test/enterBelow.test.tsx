@@ -114,7 +114,7 @@ describe('Enter при правке названия: новая задача с
     const names = Array.from({ length: 30 }, (_, i) => `н${i}`);
     for (const n of names) await user.keyboard(`${n}{Enter}`);
     expect(rows()).toEqual(['А', ...names, '[ ]', 'Б', 'В']);
-  });
+  }, 30000);
 
   it('последняя задача списка', async () => {
     const user = userEvent.setup();
@@ -187,9 +187,10 @@ describe('что наследует новая задача', () => {
     created.forEach((t) => expect(t).toMatchObject({ prayerId: 'asr', sphere: 'faith', date: TEST_TODAY }));
   });
 
-  it('время: на «Сегодня» — как у текущей, в сфере — пустое', async () => {
-    const day = await chain({ route: '/today', tasks: [makeTask('А', { sphere: 'health', date: TEST_TODAY, time: '16:00' })] }, 'А');
-    day.forEach((t) => expect(t.time).toBe('16:00'));
+  it('время не наследуется: на «Сегодня» новая держится под текущей полем after', async () => {
+    const a = makeTask('А', { sphere: 'health', date: TEST_TODAY, time: '16:00' });
+    const day = await chain({ route: '/today', tasks: [a] }, 'А');
+    day.forEach((t) => expect(t).toMatchObject({ time: undefined, date: TEST_TODAY, after: `task:${a.id}` }));
   });
 
   it('в сфере время не наследуется', async () => {

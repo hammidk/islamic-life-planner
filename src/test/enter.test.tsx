@@ -6,14 +6,24 @@ import { TEST_TODAY } from './setup';
 
 const titles = () => appState.tasks.map((t) => t.title);
 
-/** Три Enter подряд: три дела, поле пустое и в фокусе (тот же элемент) */
+/** Три Enter подряд: три дела, поле пустое и в фокусе. В списке поле каждый раз встаёт под новым делом */
 async function typeThree(input: HTMLElement, user: ReturnType<typeof userEvent.setup>) {
+  const label = input.getAttribute('placeholder')!;
+  const scope = input.closest('[role="dialog"]') as HTMLElement | null;
   for (const name of ['Первое', 'Второе', 'Третье']) {
-    await user.type(input, `${name}{Enter}`);
-    expect(document.activeElement).toBe(input);
-    expect((input as HTMLInputElement).value).toBe('');
+    await user.keyboard(name);
+    await user.keyboard('{Enter}');
+    const field = (scope ? within(scope) : screen).getByPlaceholderText(label) as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe('');
   }
 }
+
+/** строки списка сверху вниз; пустое поле создания — «[ ]» */
+const rows = () =>
+Array.from(document.querySelectorAll<HTMLElement>('[data-row-id], input[aria-label="Название"]')).map((el) =>
+el.tagName === 'INPUT' ? '[ ]' : el.getAttribute('aria-label')
+);
 
 async function openInline(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Создать задачу' }));
@@ -38,6 +48,8 @@ describe('Enter создаёт следующее дело', () => {
     const input = await openInline(user);
     await typeThree(input, user);
     expect(titles()).toEqual(expect.arrayContaining(['Первое', 'Второе', 'Третье']));
+    // поле под последним созданным делом, порядок сохраняется
+    expect(rows()).toEqual(['Первое', 'Второе', 'Третье', '[ ]']);
   });
 
   it('карточка вверху экрана дня: новые дела на этот день', async () => {
@@ -66,7 +78,7 @@ describe('Enter создаёт следующее дело', () => {
     await user.click(free);
     const input = screen.getByPlaceholderText('Новое дело');
     await user.type(input, 'С временем{Enter}');
-    await user.type(input, 'Без времени{Enter}');
+    await user.keyboard('Без времени{Enter}');
     const first = appState.tasks.find((t) => t.title === 'С временем');
     const second = appState.tasks.find((t) => t.title === 'Без времени');
     expect(first?.date).toBe(TEST_TODAY);
@@ -75,13 +87,13 @@ describe('Enter создаёт следующее дело', () => {
     expect(second?.time).toBeUndefined();
   });
 
-  it('пустое название и Enter: ничего не создаётся, фокус остаётся', async () => {
+  it('пустое название и Enter: ничего не создаётся, поле закрывается', async () => {
     const user = userEvent.setup();
     renderApp('/sphere/health');
     const input = await openInline(user);
     await user.type(input, '{Enter}');
     expect(appState.tasks).toHaveLength(0);
-    expect(document.activeElement).toBe(input);
+    expect(screen.queryByPlaceholderText('Новое дело')).toBeNull();
   });
 
   it('окно создания снизу на Главной', async () => {
@@ -98,6 +110,7 @@ describe('Enter создаёт следующее дело', () => {
     const user = userEvent.setup();
     renderApp('/sphere/health');
     const input = screen.getByPlaceholderText('Добавить дело');
+    await user.click(input);
     await typeThree(input, user);
     expect(appState.tasks.filter((t) => t.sphere === 'health')).toHaveLength(3);
   });
@@ -106,8 +119,33 @@ describe('Enter создаёт следующее дело', () => {
     const user = userEvent.setup();
     renderApp('/sphere/rizq', { sections: [{ id: 's1', sphere: 'rizq', title: 'Работа' }] });
     const input = screen.getByPlaceholderText('Дело в «Работа»');
+    await user.click(input);
     await typeThree(input, user);
     expect(appState.tasks.filter((t) => t.sectionId === 's1')).toHaveLength(3);
+    expect(rows()).toEqual(['Первое', 'Второе', 'Третье']);
+    // пустое поле и Enter: ничего не создано, клавиатура закрывается
+    await user.keyboard('{Enter}');
+    expect(appState.tasks).toHaveLength(3);
+    expect(document.activeElement).not.toBe(input);
+  });
+
+  it('блок намаза: «добавить пункт» — цепочка внутри блока, поле под последним', async () => {
+    const user = userEvent.setup();
+    renderApp('/today', { tasks: [makeTask('Дуа', { sphere: 'faith', prayerId: 'asr', date: TEST_TODAY })] });
+    await user.click(screen.getByRole('button', { name: 'Показать дела: Аср' }));
+    await user.click(screen.getByRole('button', { name: 'добавить пункт' }));
+    await typeThree(screen.getByPlaceholderText('Новый пункт'), user);
+    expect(rows()).toEqual(['Дуа', 'Первое', 'Второе', 'Третье', '[ ]']);
+    expect(appState.tasks.every((t) => t.prayerId === 'asr')).toBe(true);
+  });
+
+  it('«Прочее» свёрнуто: дела создаются, поле остаётся наверху и в фокусе', async () => {
+    const user = userEvent.setup();
+    renderApp('/today');
+    await user.click(screen.getByRole('button', { name: 'Свернуть «Прочее»' }));
+    const input = await openInline(user);
+    await typeThree(input, user);
+    expect(titles()).toEqual(['Первое', 'Второе', 'Третье']);
   });
 
   it('поле добавления подпункта на странице дела', async () => {

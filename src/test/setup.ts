@@ -62,6 +62,25 @@ vi.mock('../contexts/LiveDataContext', () => ({
   LiveDataProvider: ({ children }: {children: unknown;}) => children
 }));
 
+/* в jsdom нет PointerEvent: события указателя приходят без координат,
+   а библиотека жестов по этому признаку их не слушает */
+if (!('PointerEvent' in window)) {
+  class PointerEventStub extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    isPrimary: boolean;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? 'mouse';
+      this.isPrimary = init.isPrimary ?? true;
+    }
+  }
+  const win = window as unknown as Record<string, unknown>;
+  win.PointerEvent = PointerEventStub;
+  win.onpointerdown = null;
+}
+
 /* jsdom не умеет того, что используют framer-motion и прокрутка */
 if (!window.matchMedia) {
   window.matchMedia = (query: string) =>

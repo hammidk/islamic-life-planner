@@ -98,7 +98,7 @@ export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onInd
         onDelete={() => void remove(task)}
         confirmDelete={hasChildren}
         onIndent={onIndent}
-        onOutdent={onOutdent}
+        onSwipeOutdent={onOutdent}
         variant={look.variant}
         dragListeners={drag?.dragListeners}
         dragging={drag?.isDragging}

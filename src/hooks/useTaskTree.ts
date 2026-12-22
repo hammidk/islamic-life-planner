@@ -12,7 +12,7 @@ next: Task[],
 id: string)
 {
   const t = next.find((x) => x.id === id);
-  if (t) updateTask(id, { parentId: t.parentId, sphere: t.sphere, sectionId: t.sectionId, prayerId: t.prayerId, order: t.order });
+  if (t) updateTask(id, { parentId: t.parentId, sphere: t.sphere, sectionId: t.sectionId, prayerId: t.prayerId, after: t.after, order: t.order });
 }
 
 /** Сделать подзадачей / вынести, с тостом, если нельзя */
@@ -42,7 +42,14 @@ export function useTaskTree() {
       [tasks, apply]
     ),
     outdentTask: useCallback(
-      (id: string) => applyTo(updateTask, outdent(tasks, id), id),
+      /** following — дела списка ниже бывшего родителя: порядок может совпадать, тогда они сдвигаются */
+      (id: string, following?: string[]) => {
+        const next = outdent(tasks, id, following);
+        applyTo(updateTask, next, id);
+        next.forEach((t, i) => {
+          if (t.id !== id && t.order !== tasks[i].order) updateTask(t.id, { order: t.order });
+        });
+      },
       [tasks, updateTask]
     )
   };

@@ -30,8 +30,12 @@ export function planItemId(windowId: string, item: PlanItem): string {
   }
 }
 
-/** «Свободно» сдвигается со временем — опорой для блока не годится */
-const isStable = (id: string) => !id.startsWith('free:');
+/** «Свободно» сдвигается со временем, а раздел стоит по своему правилу — опорой для блока не годятся */
+const isStable = (id: string) => !id.startsWith('free:') && !id.startsWith('section:');
+
+/** дело без времени: стоит под намазом или другим делом (см. planAnchors), а не по времени */
+export const isAnchoredItem = (item: PlanItem | undefined) => 
+item?.kind === 'task' && !item.task.time && Boolean(item.task.after);
 
 const blockId = (sphere: MovableBlock) => `list:${sphere}`;
 
@@ -68,15 +72,17 @@ today: Partial<Record<MovableBlock, BlockSpot>> | undefined)
     from.items = from.items.filter((i) => i !== item);
     if (spot.afterId !== null) {
       at = target.items.findIndex((i) => planItemId(target!.id, i) === spot.afterId) + 1;
+      // дела, созданные под намазом или делом, остаются сразу под ним
+      if (!isAnchoredItem(target.items[at - 1])) while (isAnchoredItem(target.items[at])) at += 1;
     }
     target.items.splice(at, 0, item);
   });
   return windows;
 }
 
-/** Порядок элементов расписания одной строкой (для «Поднять»/«Опустить») */
+/** Порядок элементов расписания одной строкой (для «Поднять»/«Опустить»); дела под опорой — часть опоры */
 export function flattenPlan(plan: PlanWindow[]): string[] {
-  return plan.flatMap((w) => w.items.map((i) => planItemId(w.id, i)));
+  return plan.flatMap((w) => w.items.filter((i) => !isAnchoredItem(i)).map((i) => planItemId(w.id, i)));
 }
 
 /**
@@ -96,17 +102,23 @@ export function shiftPlacement(order: string[], sphere: MovableBlock, dir: 'up' 
   return { afterId: stable[index + 1] };
 }
 
+/** Сколько элементов остаётся выше отпущенного на высоте y блока */
+export function dropIndex(rects: {top: number;bottom: number;}[], y: number): number {
+  const next = rects.findIndex((r) => (r.top + r.bottom) / 2 > y);
+  return next === -1 ? rects.length : next;
+}
+
 /**
  * Куда встанет блок, отпущенный на высоте y: перед первым элементом, середина которого
  * ниже пальца. rects — элементы расписания по порядку, без самого блока.
  */
 export function placementFromPoint(rects: {id: string;top: number;bottom: number;}[], y: number): {spot: BlockSpot;lineY: number;} {
-  const next = rects.findIndex((r) => (r.top + r.bottom) / 2 > y);
-  const prevIndex = next === -1 ? rects.length - 1 : next - 1;
+  const next = dropIndex(rects, y);
+  const prevIndex = next - 1;
   let anchor = prevIndex;
   while (anchor >= 0 && !isStable(rects[anchor].id)) anchor -= 1;
   const lineY =
-  next === -1 ?
+  next === rects.length ?
   rects.length > 0 ? rects[rects.length - 1].bottom : y :
   prevIndex >= 0 ?
   (rects[prevIndex].bottom + rects[next].top) / 2 :

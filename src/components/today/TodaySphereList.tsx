@@ -6,6 +6,7 @@ import { PopoverMenu } from '../ui/PopoverMenu';
 import { clickSuppressed } from '../../utils/dragState';
 import { DayTaskList } from '../DayTaskList';
 import { SphereIcon } from '../SphereIcon';
+import { blockDragId } from './BlockDragLayer';
 import { useApp } from '../../contexts/AppContext';
 import { useSpheres } from '../../hooks/useSpheres';
 import { fromMinutes } from '../../utils/prayer';
@@ -79,7 +80,7 @@ function NestedSection({
 
 /**
  * «Удел» или «Прочее» на «Сегодня»: сворачивается по шеврону (состояние запоминается),
- * заголовок ведёт на страницу сферы. У «Удела» внутри: дела без раздела, затем разделы.
+ * заголовок ведёт на страницу сферы. У «Удела» внутри: разделы, ниже — дела без раздела.
  * Перенос: долгое нажатие на заголовок и перетаскивание или меню «⋯» (Поднять / Опустить /
  * Вернуть на место). Положение действует только сегодня.
  */
@@ -102,7 +103,7 @@ export function TodaySphereList({
   const surface = slot ? RIZQ_SLOT_SURFACE : 'bg-canvas';
   const draggable = movable && !slot;
   const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({
-    id: `block:${sphereId}`,
+    id: blockDragId(`list:${sphereId}`),
     disabled: !draggable
   });
 
@@ -193,9 +194,6 @@ export function TodaySphereList({
 
       {!collapsed ?
       <div className="pb-1 pl-[26px]">
-          {unsectioned.length > 0 ?
-        <DayTaskList tasks={unsectioned} divider="divide-line" surface={surface} showDate={false} hideDone /> :
-        null}
           {ownSections.map((section) =>
         <NestedSection
           key={section.id}
@@ -205,6 +203,9 @@ export function TodaySphereList({
           surface={surface} />
 
         )}
+          {unsectioned.length > 0 ?
+        <DayTaskList tasks={unsectioned} divider="divide-line" surface={surface} showDate={false} hideDone /> :
+        null}
         </div> :
       null}
     </div>);

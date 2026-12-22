@@ -14,7 +14,7 @@ import { isDoneOn } from '../../utils/occurrence';
 import { useTaskTree } from '../../hooks/useTaskTree';
 import { buildTaskTree, canMoveUnder } from '../../utils/taskTree';
 import type { TaskNode } from '../../utils/taskTree';
-import type { Task } from '../../types';
+import type { RepeatRule, Task } from '../../types';
 
 interface TaskListProps {
   /** дела списка вместе с подзадачами — порядок уже задан */
@@ -30,13 +30,15 @@ interface TaskListProps {
   byTime?: boolean;
   /** Enter в правке только сохраняет, новой строки нет («История») */
   noInsert?: boolean;
+  /** повтор новых дел, созданных по Enter (раздел на «Сегодня») */
+  newRepeat?: RepeatRule;
 }
 
 /**
  * Список дел на любом экране: подзадачи под родителем (отступ 28 px, линия слева),
  * свайпы, долгое нажатие, перетаскивание (дело переезжает вместе с подзадачами).
  */
-export function TaskList({ tasks, look, divider = 'divide-line', hideDone = false, day, byTime = false, noInsert = false }: TaskListProps) {
+export function TaskList({ tasks, look, divider = 'divide-line', hideDone = false, day, byTime = false, noInsert = false, newRepeat }: TaskListProps) {
   const { tasks: all, toggleTask, reorderTasks } = useApp();
   const { indentTask, outdentTask, moveTaskUnder } = useTaskTree();
   const [completing, setCompleting] = useState<string[]>([]);
@@ -57,7 +59,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
   const placeOf = (ids: string[], id: string): EditPlace | undefined =>
   noInsert ?
   undefined :
-  { following: ids.slice(ids.indexOf(id) + 1), day: look.showPrefix ? undefined : listDay, byTime };
+  { following: ids.slice(ids.indexOf(id) + 1), day: look.showPrefix ? undefined : listDay, byTime, newRepeat };
   const topIds = nodes.map((n) => n.task.id);
 
   const handleToggle = (task: Task) => {
@@ -136,7 +138,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
           sub: true,
           level: node.children.map((t) => t.id),
           onIndent: () => indentTask(sub.id, undefined),
-          onOutdent: () => outdentTask(sub.id)
+          onOutdent: () => outdentTask(sub.id, topIds.slice(index + 1))
         })
         } />
 

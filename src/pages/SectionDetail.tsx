@@ -1,5 +1,6 @@
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Shell, SubHeader } from '../components/Shell';
+import { NewSection } from '../components/sphere/NewSection';
 import { SectionBlock } from '../components/sphere/SectionBlock';
 import { useApp } from '../contexts/AppContext';
 import { useSpheres } from '../hooks/useSpheres';
@@ -11,7 +12,8 @@ import type { SphereId } from '../types';
 /** Один раздел сферы: /sphere/:id/section/:sectionId */
 export function SectionDetail() {
   const { id, sectionId } = useParams();
-  const { tasks, sections, addTask } = useApp();
+  const navigate = useNavigate();
+  const { tasks, sections, addSection, addTask } = useApp();
   const { spheres } = useSpheres();
   useInlineCreateHost(id && sectionId ? { sphere: id as SphereId, sectionId } : {});
 
@@ -42,6 +44,10 @@ export function SectionDetail() {
     <Shell nav>
       <SubHeader title={section.title} subtitle={sphere.name} />
       <InlineCreate />
+      {/* новый раздел той же сферы сразу открывается; у «Прочего» своих новых разделов нет */}
+      {sphere.id === 'other' ? null :
+      <NewSection onCreate={(title) => navigate(`/sphere/${sphere.id}/section/${addSection(sphere.id, title)}`)} />
+      }
       <SectionBlock
         tasks={topLevel}
         subtasksOf={subtasksOf}

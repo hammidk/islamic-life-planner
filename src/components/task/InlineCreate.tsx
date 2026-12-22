@@ -6,7 +6,8 @@ import { useOutsideTap } from '../../hooks/useOutsideTap';
 
 /**
  * Создание дела карточкой в самом верху списка, как в «Напоминаниях».
- * Enter создаёт дело и открывает новую пустую карточку с тем же контекстом;
+ * Enter создаёт дело и открывает пустую карточку с тем же контекстом сразу под ним,
+ * на пустой карточке — закрывает её;
  * тап вне карточки создаёт дело (если есть название) и закрывает её.
  */
 export function InlineCreate({ slot = 'page', variant = 'default' }: {
@@ -64,14 +65,13 @@ export function InlineCreate({ slot = 'page', variant = 'default' }: {
         placeholder={variant === 'prayer' ? 'Новый пункт' : undefined}
         onChange={(patch) => updateDraft(patch)}
         onSubmit={() => {
-          // пустая строка под делом: Enter её убирает
-          if (draft.after && !draft.title.trim()) {
+          // пустое название: ничего не создаём, поле закрывается
+          if (!draft.title.trim()) {
             closeInline();
             return;
           }
-          // пустое название: ничего не создаём, карточка и клавиатура остаются
           commitInline();
-          // фокус синхронно в том же обработчике: на iPhone клавиатура не закрывается
+          // поле осталось на месте — фокус синхронно в том же обработчике: на iPhone клавиатура не закрывается
           inputRef.current?.focus();
           rootRef.current?.scrollIntoView({ block: 'nearest' });
         }}

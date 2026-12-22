@@ -7,6 +7,7 @@ import { QuickAddSheet } from '../components/task/QuickAddSheet';
 import { FullTaskScreen } from '../components/task/FullTaskScreen';
 import { useSheetBackGuard } from '../hooks/useSheetBackGuard';
 import type { InsertAfter } from '../utils/insertAfter';
+import { taskAnchor } from '../utils/planAnchors';
 
 /** quick — окно снизу (Главная, Дневник); inline — карточка вверху списка; full — «Подробно» */
 export type QuickAddMode = 'closed' | 'quick' | 'inline' | 'full';
@@ -50,7 +51,7 @@ const QuickAddContext = createContext<QuickAddState | null>(null);
 /** Создание задачи: быстрый лист поверх экрана и полный экран «Подробно» */
 export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
   const { draft, resetDraft } = useTaskDraft();
-  const { addTask, addChecklistItem } = useApp();
+  const { tasks, addTask, addChecklistItem } = useApp();
   const [mode, setMode] = useState<QuickAddMode>('closed');
   const presetRef = useRef<Partial<TaskDraft>>({});
   const baselineRef = useRef<string>(JSON.stringify(emptyDraft()));
@@ -135,7 +136,10 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
   const commit = useCallback((): string | null => {
     const title = draft.title.trim();
     if (!title) return null;
+    /* поле под намазом: новое дело встаёт первым среди уже стоящих там */
+    const group = draft.anchor && !draft.after ? tasks.filter((t) => t.after === draft.anchor).map((t) => t.order ?? 0) : [];
     const id = addTask({
+      ...(group.length > 0 ? { order: Math.min(...group) - 1 } : null),
       title,
       description: draft.description.trim() || undefined,
       link: draft.link.trim() || undefined,
@@ -152,13 +156,14 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       result: draft.result.trim() || undefined,
       prayerId: draft.prayerId,
       parentId: draft.parentId,
-      after: draft.after
+      after: draft.anchor,
+      insertAfter: draft.after
     });
     draft.checklist.forEach((item) => addChecklistItem(id, item.title));
     return id;
-  }, [draft, addTask, addChecklistItem]);
+  }, [draft, tasks, addTask, addChecklistItem]);
 
-  /** быстрый лист и карточка вверху списка: после добавления — новая пустая с тем же контекстом */
+  /** после добавления — новое пустое поле с тем же контекстом: в листе на том же месте, в списке — под делом */
   const commitAndContinue = useCallback((): boolean => {
     // следующая карточка наследует сферу, раздел, дату и намаз; время, длительность, повтор и заметка сбрасываются
     const next: Partial<TaskDraft> = {
@@ -166,39 +171,47 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       sphere: draft.sphere,
       sectionId: draft.sectionId,
       prayerId: draft.prayerId,
-      parentId: draft.parentId
+      parentId: draft.parentId,
+      anchor: draft.anchor,
+      dayList: draft.dayList,
+      newRepeat: draft.newRepeat,
+      repeat: draft.newRepeat
     };
     const start = (preset: Partial<TaskDraft>) => {
       presetRef.current = preset;
       baselineRef.current = JSON.stringify({ ...emptyDraft(), ...preset });
       resetDraft(preset);
     };
-    const { after } = draft;
-    if (!after) {
+    if (mode !== 'inline') {
       if (!commit()) return false;
       start(next);
       return true;
     }
 
-    /* цепочка под делом: созданное остаётся на месте, пустая строка встаёт под ним */
+    /* цепочка в списке: созданное дело встаёт на место, пустая строка — сразу под ним */
+    const { after } = draft;
     const opened = presetRef.current;
+    const slot = inlineSlot;
     let created: string | null = null;
     flushSync(() => {
       created = commit();
       if (!created) return;
-      start({ ...next, time: after.keepTime ? draft.time : '', after: { id: created, keepTime: after.keepTime } });
+      // под делом со временем следующее — без времени, но держится сразу под ним
+      const anchor = draft.dayList && draft.time ? taskAnchor(created) : draft.anchor;
+      start({ ...next, anchor, after: { id: created } });
       setInlineSlot(afterSlot(created));
     });
     if (!created) return false;
     if (!inlineCardShown()) {
-      // новому делу выбрали другой день или сферу, в этом списке его нет — строка остаётся где была
+      // нового дела в этом списке не видно (другой день, другая сфера, список свёрнут) — строка остаётся где была
       flushSync(() => {
-        start(opened);
-        setInlineSlot(afterSlot(after.id));
+        // время карточки «Свободно» относилось только к первому делу
+        start(after ? opened : { ...opened, ...next });
+        setInlineSlot(slot);
       });
     }
     return true;
-  }, [commit, draft, resetDraft]);
+  }, [commit, draft, resetDraft, mode, inlineSlot]);
 
   const saveFull = useCallback(() => {
     setConfirm(false);

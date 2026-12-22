@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { appState, makeTask, renderApp } from './renderApp';
 import { TEST_TODAY } from './setup';
+import { swipe } from './swipe';
 import {
   buildTaskTree,
   canIndent,
@@ -130,15 +131,13 @@ describe('подзадачи на экранах', () => {
     expect(lonelyRow.textContent).toContain('↳ Встреча');
   });
 
-  it('«Вынести» у подзадачи делает её обычным делом сразу после родителя', async () => {
-    const user = userEvent.setup();
+  it('свайп влево у подзадачи («Вынести») делает её обычным делом сразу после родителя', async () => {
     const parent = makeTask('Ремонт', { sphere: 'rizq', order: 1 });
     const next = makeTask('Следующее', { sphere: 'rizq', order: 2 });
     const sub = makeTask('Купить краску', { sphere: 'rizq', parentId: parent.id, order: 3 });
     renderApp('/sphere/rizq', { tasks: [parent, next, sub] });
 
-    const row = screen.getByLabelText('Купить краску').closest('div.relative')!.parentElement!;
-    await user.click(within(row).getByRole('button', { name: 'Вынести', hidden: true }));
+    await swipe('Купить краску', -90);
     const moved = appState.tasks.find((x) => x.id === sub.id)!;
     expect(moved.parentId).toBeUndefined();
     expect(moved.order).toBeGreaterThan(1);
