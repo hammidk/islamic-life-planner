@@ -1,10 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useApp } from './AppContext';
 import { emptyDraft, useTaskDraft } from './TaskDraftContext';
 import type { TaskDraft } from './TaskDraftContext';
 import { QuickAddSheet } from '../components/task/QuickAddSheet';
 import { FullTaskScreen } from '../components/task/FullTaskScreen';
 import { useSheetBackGuard } from '../hooks/useSheetBackGuard';
+import type { InsertAfter } from '../utils/insertAfter';
 
 /** quick — окно снизу (Главная, Дневник); inline — карточка вверху списка; full — «Подробно» */
 export type QuickAddMode = 'closed' | 'quick' | 'inline' | 'full';
@@ -19,6 +21,11 @@ interface QuickAddState {
    * и тот же код создания, место — slot у <InlineCreate slot>.
    */
   openInline: (preset: Partial<TaskDraft>, slot: string) => void;
+  /**
+   * Enter в правке дела: save сохраняет её, и сразу под делом preset.after открывается пустая
+   * строка с фокусом. Всё синхронно — на iPhone клавиатура не закрывается.
+   */
+  continueAfter: (preset: Partial<TaskDraft> & {after: InsertAfter;}, save: () => void) => void;
   /** где сейчас открыта карточка: 'page' — вверху списка экрана */
   inlineSlot: string;
   /** создать дело из карточки и открыть новую пустую с тем же контекстом; false — пустое название */
@@ -31,6 +38,12 @@ interface QuickAddState {
   startEdit: (id: string) => void;
   stopEdit: () => void;
 }
+
+/** место карточки сразу под делом */
+export const afterSlot = (taskId: string) => `after:${taskId}`;
+
+/** карточка создания сейчас стоит на экране */
+const inlineCardShown = () => document.querySelector('[data-inline-create]') !== null;
 
 const QuickAddContext = createContext<QuickAddState | null>(null);
 
@@ -80,6 +93,18 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
     resetDraft();
   }, [resetDraft]);
 
+  const continueAfter = useCallback(
+    (preset: Partial<TaskDraft> & {after: InsertAfter;}, save: () => void) => {
+      flushSync(() => {
+        save();
+        openInline(preset, afterSlot(preset.after.id));
+      });
+      // дело ушло из списка (сменили день или сферу) — строке негде стоять
+      if (!inlineCardShown()) close();
+    },
+    [openInline, close]
+  );
+
   const modeRef = useRef(mode);
   modeRef.current = mode;
 
@@ -106,10 +131,10 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
   // жест «назад» закрывает редактирование (изменения сохраняются)
   useSheetBackGuard(editingId !== null, stopEdit);
 
-  /** создаёт задачу из черновика; false — пустое название */
-  const commit = useCallback((): boolean => {
+  /** создаёт задачу из черновика, возвращает её id; null — пустое название */
+  const commit = useCallback((): string | null => {
     const title = draft.title.trim();
-    if (!title) return false;
+    if (!title) return null;
     const id = addTask({
       title,
       description: draft.description.trim() || undefined,
@@ -125,26 +150,55 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       urgent: draft.urgent || undefined,
       intention: draft.intention.trim() || undefined,
       result: draft.result.trim() || undefined,
-      prayerId: draft.prayerId
+      prayerId: draft.prayerId,
+      parentId: draft.parentId,
+      after: draft.after
     });
     draft.checklist.forEach((item) => addChecklistItem(id, item.title));
-    return true;
+    return id;
   }, [draft, addTask, addChecklistItem]);
 
   /** быстрый лист и карточка вверху списка: после добавления — новая пустая с тем же контекстом */
   const commitAndContinue = useCallback((): boolean => {
-    if (!commit()) return false;
     // следующая карточка наследует сферу, раздел, дату и намаз; время, длительность, повтор и заметка сбрасываются
     const next: Partial<TaskDraft> = {
       date: draft.date,
       sphere: draft.sphere,
       sectionId: draft.sectionId,
-      prayerId: draft.prayerId
+      prayerId: draft.prayerId,
+      parentId: draft.parentId
     };
-    baselineRef.current = JSON.stringify({ ...emptyDraft(), ...next });
-    resetDraft(next);
+    const start = (preset: Partial<TaskDraft>) => {
+      presetRef.current = preset;
+      baselineRef.current = JSON.stringify({ ...emptyDraft(), ...preset });
+      resetDraft(preset);
+    };
+    const { after } = draft;
+    if (!after) {
+      if (!commit()) return false;
+      start(next);
+      return true;
+    }
+
+    /* цепочка под делом: созданное остаётся на месте, пустая строка встаёт под ним */
+    const opened = presetRef.current;
+    let created: string | null = null;
+    flushSync(() => {
+      created = commit();
+      if (!created) return;
+      start({ ...next, time: after.keepTime ? draft.time : '', after: { id: created, keepTime: after.keepTime } });
+      setInlineSlot(afterSlot(created));
+    });
+    if (!created) return false;
+    if (!inlineCardShown()) {
+      // новому делу выбрали другой день или сферу, в этом списке его нет — строка остаётся где была
+      flushSync(() => {
+        start(opened);
+        setInlineSlot(afterSlot(after.id));
+      });
+    }
     return true;
-  }, [commit, draft.date, draft.sphere, draft.sectionId, draft.prayerId, resetDraft]);
+  }, [commit, draft, resetDraft]);
 
   const saveFull = useCallback(() => {
     setConfirm(false);
@@ -200,6 +254,7 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
         mode,
         openQuickAdd,
         openInline,
+        continueAfter,
         inlineSlot,
         registerInlineHost,
         commitInline: commitAndContinue,
