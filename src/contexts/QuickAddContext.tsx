@@ -173,7 +173,9 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       prayerId: draft.prayerId,
       parentId: draft.parentId,
       anchor: draft.anchor,
-      dayList: draft.dayList
+      dayList: draft.dayList,
+      newRepeat: draft.newRepeat,
+      repeat: draft.newRepeat
     };
     const start = (preset: Partial<TaskDraft>) => {
       presetRef.current = preset;

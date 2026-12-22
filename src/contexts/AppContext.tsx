@@ -26,6 +26,7 @@ import { isRepeating, occursOn, toggleDoneDate, withDefaultDate } from '../utils
 import { insertTaskAfter } from '../utils/insertAfter';
 import { anchorAfterRemoval, windowIdForTime } from '../utils/planAnchors';
 import { getLive } from '../utils/live';
+import { collectSubtree } from '../utils/taskTree';
 import type { InsertAfter } from '../utils/insertAfter';
 import { createSphere, deleteSphere, mergeSpheres, resolveSphere, updateSphere } from '../utils/spheres';
 import type { SphereInput, SphereResult } from '../utils/spheres';
@@ -74,7 +75,11 @@ interface AppState {
   currentPeriod: Period;
   addTask: (task: NewTask) => string;
   sections: Section[];
-  addSection: (sphere: SphereId, title: string) => string;
+  /** today — раздел показывается на «Сегодня» в этом месте */
+  addSection: (sphere: SphereId, title: string, today?: Section['today']) => string;
+  renameSection: (id: string, title: string) => void;
+  /** удаляет раздел; его дела остаются в сфере без раздела */
+  removeSection: (id: string) => void;
   updateTask: (id: string, patch: Partial<Omit<Task, 'id'>>) => void;
   /** удаляет задачу вместе с её подзадачами */
   deleteTask: (id: string) => void;
@@ -311,10 +316,21 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
 
   /* ---------- данные ---------- */
 
-  const addSection = useCallback((sphere: SphereId, title: string): string => {
-    const id = `s${Date.now()}`;
-    setSections((prev) => [...prev, { id, sphere, title }]);
+  const addSection = useCallback((sphere: SphereId, title: string, today?: Section['today']): string => {
+    const id = `s${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+    const section: Section = { id, sphere, title, ...(today ? { today } : null) };
+    // на «Сегодня» новый раздел встаёт выше уже стоящих там же
+    setSections((prev) => today ? [section, ...prev] : [...prev, section]);
     return id;
+  }, []);
+
+  const renameSection = useCallback((id: string, title: string) => {
+    setSections((prev) => prev.map((s) => s.id === id ? { ...s, title } : s));
+  }, []);
+
+  const removeSection = useCallback((id: string) => {
+    setSections((prev) => prev.filter((s) => s.id !== id));
+    setTasks((prev) => prev.map((t) => t.sectionId === id ? { ...t, sectionId: undefined } : t));
   }, []);
 
   /** до Фаджра текущим считается Иша предыдущего дня, период — «после Иша» */
@@ -439,18 +455,20 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
   }, []);
 
   const deleteTask = useCallback((id: string) => {
+    // разделы «Сегодня», стоящие после удаляемого дела, остаются в том же окне
+    const { tasks: all } = snapshotRef.current;
+    const gone = new Set(collectSubtree(all, id).map((t) => t.id));
+    setSections((prev) => {
+      const next = prev.map((s) => {
+        const afterId = s.today?.afterId;
+        if (!afterId) return s;
+        const kept = anchorAfterRemoval(all, gone, afterId, anchorWindow) ?? null;
+        return kept === afterId ? s : { ...s, today: { afterId: kept } };
+      });
+      return next.some((s, i) => s !== prev[i]) ? next : prev;
+    });
     setTasks((prev) => {
-      const removed = new Set([id]);
-      let grew = true;
-      while (grew) {
-        grew = false;
-        prev.forEach((t) => {
-          if (t.parentId && removed.has(t.parentId) && !removed.has(t.id)) {
-            removed.add(t.id);
-            grew = true;
-          }
-        });
-      }
+      const removed = new Set(collectSubtree(prev, id).map((t) => t.id));
       return prev.
       filter((t) => !removed.has(t.id)).
       map((t) => {
@@ -600,6 +618,8 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
     addTask,
     sections,
     addSection,
+    renameSection,
+    removeSection,
     updateTask,
     deleteTask,
     restoreTasks,

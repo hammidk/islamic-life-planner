@@ -12,7 +12,10 @@ import { InlineCreate } from '../components/task/InlineCreate';
 import { formatDateLabel } from '../utils/calendar';
 import { formatDuration, fromMinutes, getPrayerState, taskAxisMinutes } from '../utils/prayer';
 import { buildTodayPlan } from '../utils/todayPlan';
-import type { PlanWindow } from '../utils/todayPlan';
+import { applySectionPlacement, sectionTasksOn, todaySections } from '../utils/sectionPlacement';
+import type { LayerWindow } from '../utils/sectionPlacement';
+import { TodaySection } from '../components/today/TodaySection';
+import { NewSection } from '../components/sphere/NewSection';
 import { TodaySphereList } from '../components/today/TodaySphereList';
 import { BlockDragLayer } from '../components/today/BlockDragLayer';
 import { applyPlacement, flattenPlan, planItemId, shiftPlacement } from '../utils/blockPlacement';
@@ -206,6 +209,8 @@ function TodayView({ date }: {date: string;}) {
     togglePrayer,
     dayEndDone,
     toggleDayEnd,
+    sections,
+    addSection,
     sphereSlots,
     blockPlacement,
     setBlockPlacement
@@ -224,6 +229,9 @@ function TodayView({ date }: {date: string;}) {
    */
   const dayTasks = tasks.filter((t) => !t.prayerId && occursOn(t, date));
   const timed = dayTasks.filter((t) => t.time);
+  /** дела разделов «Сегодня» живут только в своём разделе (дело со временем занимает время, как и раньше) */
+  const sectionIds = new Set(todaySections(sections).map((s) => s.id));
+  const outside = tasks.filter((t) => !t.sectionId || !sectionIds.has(t.sectionId));
   /**
    * История: выполненные сегодня — у повторов выполненное вхождение дня,
    * у обычных — completedOn (в старых данных без него — дела на сегодня)
@@ -242,7 +250,7 @@ function TodayView({ date }: {date: string;}) {
     tahajjud,
     now: minutes,
     // при одинаковом времени — ручной порядок
-    timedTasks: timed.filter((t) => isOpenOn(t, date)).sort(byTime),
+    timedTasks: timed.filter((t) => outside.includes(t) && isOpenOn(t, date)).sort(byTime),
     busyTasks: timed,
     prayersDone,
     rizqSlot: sphereSlots.rizq
@@ -250,13 +258,13 @@ function TodayView({ date }: {date: string;}) {
   /** положение «Удела»/«Прочего» — только за сегодня; завтра блоки снова встают сами */
   const todayPlacement = blockPlacement[date];
   /** дела без времени под намазом или делом — слой поверх расписания, затем перенесённые блоки */
-  const anchored = rawPlan ? applyAnchors(rawPlan, tasks, date) : null;
+  const anchored = rawPlan ? applyAnchors(rawPlan, outside, date) : null;
   const plan = anchored ? applyPlacement(anchored.plan, todayPlacement) : null;
   /** дела, чью опору не найти: «Удел» — у себя, остальные — в «Прочее» */
-  const homeless = new Set(anchoredTasks(tasks, date).filter((t) => t.sphere !== 'rizq').map((t) => t.id));
+  const homeless = new Set(anchoredTasks(outside, date).filter((t) => t.sphere !== 'rizq').map((t) => t.id));
 
   const listTasks = (sphere: 'rizq' | 'other') =>
-  tasks.
+  outside.
   filter(
     (t) =>
     (t.sphere === sphere || sphere === 'other' && homeless.has(t.id)) &&
@@ -268,6 +276,7 @@ function TodayView({ date }: {date: string;}) {
   sort(compareOrder);
 
   const order = plan ? flattenPlan(plan) : [];
+  const layers = plan ? applySectionPlacement(plan, sections, tasks) : [];
   const prayersReady = (status === 'ready' || status === 'stale') && plan !== null;
   /** всё выполнено: на экране остаются только заголовок, карточка «+» и раскрытая «История» */
   const clear =
@@ -275,7 +284,7 @@ function TodayView({ date }: {date: string;}) {
   isDayClear({
     prayersDone: (plan ?? []).map((w) => w.prayerDone),
     dayEndDone: dayEnd,
-    openTasks: openForDay(tasks, date).length
+    openTasks: openForDay(tasks, date, sectionIds).length
   });
   /** выполненные намазы дня (их блоки скрыты из расписания) — в «Историю», по времени */
   const donePrayers: DonePrayer[] = plan ?
@@ -283,7 +292,7 @@ function TodayView({ date }: {date: string;}) {
   [];
 
   /** подряд идущие дела — один список (перетаскивание, свайп, меню) */
-  const renderItems = (planWindow: PlanWindow, prayer: React.ReactNode) => {
+  const renderItems = (planWindow: LayerWindow, prayer: React.ReactNode) => {
     const { id: windowId, items } = planWindow;
     const out: React.ReactNode[] = [];
     let run: Task[] = [];
@@ -310,6 +319,17 @@ function TodayView({ date }: {date: string;}) {
         return;
       }
       flush();
+      if (item.kind === 'section') {
+        const { section } = item;
+        out.push(
+          <TodaySection
+            key={`section-${section.id}`}
+            section={section}
+            tasks={sectionTasksOn(tasks, section.id, date).sort(compareOrder)}
+            day={date} />
+
+        );
+      } else
       if (item.kind === 'prayer') {
         out.push(<div key="prayer" data-plan-id={planItemId(windowId, item)}>{prayer}</div>);
         // поле «под намазом»: белая строка между зелёным блоком и следующим элементом
@@ -402,7 +422,7 @@ function TodayView({ date }: {date: string;}) {
         </div> :
 
       <BlockDragLayer onDrop={(sphere, spot) => setBlockPlacement(date, sphere, spot)}>
-          {plan.map((w) =>
+          {layers.map((w) =>
         <div key={w.id}>
               {renderItems(
             w,
@@ -422,6 +442,17 @@ function TodayView({ date }: {date: string;}) {
             </div>
         )}
         </BlockDragLayer>
+      }
+
+      {clear || !prayersReady ? null :
+      <NewSection
+        variant="dashed"
+        label="Создать раздел"
+        onCreate={(title) => {
+          // новый раздел — наверху, до первого намаза
+          addSection('other', title, { afterId: null });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }} />
       }
 
       {done.length + donePrayers.length + (dayEnd ? 1 : 0) > 0 ?

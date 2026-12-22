@@ -138,6 +138,14 @@ function normalizeDayEnd(raw: unknown, journal: JournalEntry[], today: string): 
   return out;
 }
 
+/** Положение раздела на «Сегодня» необязательно; битое убирается — раздел остаётся только в сфере */
+function normalizeSection(section: Section): Section {
+  if (!('today' in section)) return section;
+  const { today, ...rest } = section as Section & {today?: unknown;};
+  if (!isRecord(today)) return rest;
+  return { ...rest, today: { afterId: typeof today.afterId === 'string' ? today.afterId : null } };
+}
+
 /** Защищает приложение от повреждённых или неполных данных */
 /** Чтение данных: нормализация и однократная миграция пунктов намазов в задачи */
 export function normalize(raw: unknown): UserSnapshot | null {
@@ -147,7 +155,7 @@ export function normalize(raw: unknown): UserSnapshot | null {
 
 function normalizeRaw(raw: unknown): UserSnapshot | null {
   if (!isRecord(raw)) return null;
-  const sections = arr<Section>(raw.sections).filter((s) => s && s.id !== LEGACY_OTHER_SECTION);
+  const sections = arr<Section>(raw.sections).filter((s) => s && s.id !== LEGACY_OTHER_SECTION).map(normalizeSection);
   const tasks = arr<Task>(raw.tasks).
   filter((t) => isRecord(t) && typeof t.id === 'string').
   map((t) => {
