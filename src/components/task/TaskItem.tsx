@@ -5,7 +5,7 @@ import { Checklist } from '../Checklist';
 import { SwipeRow } from './SwipeRow';
 import type { DragRowState } from './SortableList';
 import { InlineEdit } from './InlineEdit';
-import { InlineCreate } from './InlineCreate';
+import type { EditPlace } from './InlineEdit';
 import { useApp } from '../../contexts/AppContext';
 import { useQuickAdd } from '../../contexts/QuickAddContext';
 import { useLive } from '../../contexts/LiveDataContext';
@@ -48,6 +48,8 @@ interface TaskItemProps {
   parentTitle?: string;
   /** день списка — для отметки вхождения повторяющегося дела */
   day?: string;
+  /** место в списке — для новой строки по Enter в правке */
+  place?: EditPlace;
 }
 
 /** «На сегодня»: дата = сегодня без времени; повторное нажатие снимает дату */
@@ -74,17 +76,13 @@ function TodayToggle({ task }: {task: Task;}) {
 }
 
 /** Одна строка дела на всех экранах: жесты, правка на месте, пункты */
-export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onIndent, onOutdent, parentTitle, day }: TaskItemProps) {
+export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onIndent, onOutdent, parentTitle, day, place }: TaskItemProps) {
   const { checklists, tasks } = useApp();
   const { editingId, startEdit } = useQuickAdd();
   const remove = useTaskDelete();
   const [open, setOpen] = useState(false);
 
-  if (editingId === task.id) return <InlineEdit task={task} />;
-
-  /** карточка создания сразу под этой строкой — после Enter в её правке */
-  const afterSlot =
-  task.prayerId ? null : <InlineCreate slot={`after:${task.id}`} variant={look.variant} />;
+  if (editingId === task.id) return <InlineEdit task={task} place={place} />;
 
   const items = checklists[task.id] ?? [];
   const hasChildren = tasks.some((t) => t.parentId === task.id && t.status !== 'cancelled');
@@ -163,7 +161,6 @@ export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onInd
           <Checklist targetId={task.id} surface={look.surface === 'bg-canvas' ? 'bg-canvas' : 'bg-[#F0F1F1]'} />
         </div> :
       null}
-      {afterSlot}
     </div>);
 
 }

@@ -137,7 +137,7 @@ describe('п.3: Enter при правке открывает карточку с
     const card = screen.getByPlaceholderText('Новое дело') as HTMLInputElement;
     expect(document.activeElement).toBe(card);
     // сразу под строкой правленой задачи
-    expect(screen.getByLabelText('Сайт').closest('div.relative')!.parentElement!.parentElement!.contains(card)).toBe(true);
+    expect(screen.getByLabelText('Сайт').compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.type(card, 'Макет{Enter}');
     // время, повтор сбрасываются; сфера, раздел, дата — от правимой
     expect(appState.tasks.find((x) => x.title === 'Макет')).toMatchObject({ sphere: 'rizq', sectionId: 's1', date: TEST_TODAY, time: undefined, repeat: undefined });

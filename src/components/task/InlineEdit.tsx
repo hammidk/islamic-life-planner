@@ -4,6 +4,7 @@ import { TaskComposer } from './TaskComposer';
 import type { ComposerFields, ComposerPatch } from './TaskComposer';
 import { useApp } from '../../contexts/AppContext';
 import { useQuickAdd } from '../../contexts/QuickAddContext';
+import { isRepeating } from '../../utils/occurrence';
 import { useLive } from '../../contexts/LiveDataContext';
 import { useOutsideTap } from '../../hooks/useOutsideTap';
 import { periodForTime } from '../../utils/prayer';
@@ -21,15 +22,25 @@ const fieldsOf = (task: Task): ComposerFields => ({
   reminder: task.reminder
 });
 
+/** Где стоит правимое дело — чтобы по Enter поставить новое сразу под ним */
+export interface EditPlace {
+  /** соседи того же уровня ниже */
+  following: string[];
+  /** день, открытый на экране; у списков сфер и разделов его нет */
+  day?: string;
+  /** список идёт по времени */
+  byTime: boolean;
+}
+
 /**
  * Дело, открытое на своём месте в той же минималистичной карточке, что и при создании.
  * Изменения сохраняются, когда карточка закрывается: Enter, тап вне неё, жест «назад»,
  * «Подробно» или уход с экрана.
  */
-export function InlineEdit({ task }: {task: Task;}) {
+export function InlineEdit({ task, place }: {task: Task; /** нет — Enter только сохраняет («История») */place?: EditPlace;}) {
   const navigate = useNavigate();
   const { updateTask } = useApp();
-  const { stopEdit, openInline } = useQuickAdd();
+  const { stopEdit, continueAfter } = useQuickAdd();
   const { todayISO } = useLive();
   const rootRef = useRef<HTMLDivElement>(null);
   const [fields, setFields] = useState<ComposerFields>(() => fieldsOf(task));
@@ -38,27 +49,32 @@ export function InlineEdit({ task }: {task: Task;}) {
   const latest = useRef({ fields, sectionId });
   latest.current = { fields, sectionId };
 
+  const savedRef = useRef(false);
+  const save = () => {
+    if (savedRef.current) return;
+    savedRef.current = true;
+    const { fields: f, sectionId: section } = latest.current;
+    const time = f.time || undefined;
+    updateTask(task.id, {
+      // пустое название не сохраняется
+      title: f.title.trim() || task.title,
+      description: f.description.trim() || undefined,
+      date: f.date || undefined,
+      time,
+      period: periodForTime(time, task.period),
+      duration: Number(f.duration) || undefined,
+      sphere: f.sphere,
+      sectionId: section || undefined,
+      urgent: f.urgent || undefined,
+      repeat: f.repeat,
+      reminder: f.reminder,
+      notify: Boolean(f.reminder)
+    });
+  };
+
   /* сохранение при закрытии карточки по любой причине */
   useEffect(
-    () => () => {
-      const { fields: f, sectionId: section } = latest.current;
-      const time = f.time || undefined;
-      updateTask(task.id, {
-        // пустое название не сохраняется
-        title: f.title.trim() || task.title,
-        description: f.description.trim() || undefined,
-        date: f.date || undefined,
-        time,
-        period: periodForTime(time, task.period),
-        duration: Number(f.duration) || undefined,
-        sphere: f.sphere,
-        sectionId: section || undefined,
-        urgent: f.urgent || undefined,
-        repeat: f.repeat,
-        reminder: f.reminder,
-        notify: Boolean(f.reminder)
-      });
-    },
+    () => save,
     // сохраняем только при размонтировании
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
@@ -73,27 +89,32 @@ export function InlineEdit({ task }: {task: Task;}) {
   };
 
   /**
-   * Enter: правка сохраняется (при закрытии) и сразу открывается пустая карточка создания на том
-   * же месте — как цепочка Enter при создании. Сфера, раздел, дата и намаз — от правимого дела;
-   * время, длительность, повтор и заметка сбрасываются. Пустое название — только закрыть.
+   * Enter: правка сохраняется, и сразу под делом открывается пустая строка — даже если название
+   * не меняли. Сфера, раздел, намаз и родитель — от этого дела; длительность, повтор и заметка
+   * пустые. Дата — открытый день (в сферах — дата дела, у повтора сегодня), у дела без даты её
+   * нет и у нового. Время — только там, где список идёт по времени.
    */
   const submit = () => {
-    const f = latest.current.fields;
-    if (!f.title.trim()) {
+    const { fields: f, sectionId: section } = latest.current;
+    if (!place || !f.title.trim()) {
       stopEdit();
       return;
     }
-    stopEdit();
-    // фокус уходит в скрытое поле синхронно внутри openInline — клавиатура iPhone не закрывается
-    if (task.prayerId) {
-      // блок намаза есть только на «Сегодня»: новая задача — на этот день
-      openInline({ prayerId: task.prayerId, sphere: f.sphere, date: todayISO }, `prayer:${task.prayerId}`);
-    } else {
-      openInline(
-        { sphere: f.sphere, sectionId: latest.current.sectionId ?? '', date: f.date },
-        `after:${task.id}`
-      );
-    }
+    const repeating = isRepeating(f);
+    const date = place.day ? f.date || repeating ? place.day : '' : repeating ? todayISO : f.date;
+    const keepTime = place.byTime && Boolean(f.time);
+    continueAfter(
+      {
+        sphere: f.sphere,
+        sectionId: section ?? '',
+        date,
+        time: keepTime ? f.time : '',
+        prayerId: task.prayerId,
+        parentId: task.parentId,
+        after: { id: task.id, following: place.following, keepTime }
+      },
+      save
+    );
   };
 
   return (

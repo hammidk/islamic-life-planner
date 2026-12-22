@@ -18,6 +18,10 @@ interface DayTaskListProps {
   hidePrayer?: boolean;
   /** prayer — оформление прежних пунктов блока намаза (белый текст в цвет блока) */
   variant?: 'default' | 'prayer';
+  /** порядок по времени */
+  byTime?: boolean;
+  /** Enter в правке только сохраняет («История») */
+  noInsert?: boolean;
 }
 
 /** Список дел дня (Сегодня, день, история): строки с раскрываемыми пунктами */
@@ -30,7 +34,9 @@ export function DayTaskList({
   sphereColor = false,
   day,
   hidePrayer = false,
-  variant = 'default'
+  variant = 'default',
+  byTime,
+  noInsert
 }: DayTaskListProps) {
   return (
     <TaskList
@@ -38,6 +44,8 @@ export function DayTaskList({
       divider={divider}
       hideDone={hideDone}
       day={day}
+      byTime={byTime}
+      noInsert={noInsert}
       look={{ surface, showDate, sphereColor, checklist: variant !== 'prayer', hidePrayer, variant }} />);
 
 

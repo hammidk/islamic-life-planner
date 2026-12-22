@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { TaskComposer } from './TaskComposer';
 import { useQuickAdd } from '../../contexts/QuickAddContext';
 import { useTaskDraft } from '../../contexts/TaskDraftContext';
@@ -10,7 +10,10 @@ import { useOutsideTap } from '../../hooks/useOutsideTap';
  * тап вне карточки создаёт дело (если есть название) и закрывает её.
  */
 export function InlineCreate({ slot = 'page', variant = 'default' }: {
-  /** место карточки: 'page' — вверху списка экрана, иначе — там, где стоит этот InlineCreate */
+  /**
+   * место карточки: 'page' — вверху списка экрана, 'after:<id>' — под делом (Enter при правке),
+   * иначе — там, где стоит этот InlineCreate
+   */
   slot?: string;
   /** prayer — поле наверху списка блока намаза, без рамки, в цвет блока */
   variant?: 'default' | 'prayer';
@@ -23,7 +26,8 @@ export function InlineCreate({ slot = 'page', variant = 'default' }: {
   const titleRef = useRef(draft.title);
   titleRef.current = draft.title;
 
-  useEffect(() => {
+  // layout-эффект: фокус переходит в том же обработчике, что открыл карточку
+  useLayoutEffect(() => {
     if (!open) return;
     if (slot === 'page') window.scrollTo({ top: 0, behavior: 'smooth' });else
     rootRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -40,6 +44,7 @@ export function InlineCreate({ slot = 'page', variant = 'default' }: {
   return (
     <div
       ref={rootRef}
+      data-inline-create
       className={variant === 'prayer' ? 'mb-1' : 'mb-3 rounded-card border border-primary/30 bg-surface px-4 py-3 shadow-card'}>
       
       <TaskComposer
@@ -59,6 +64,11 @@ export function InlineCreate({ slot = 'page', variant = 'default' }: {
         placeholder={variant === 'prayer' ? 'Новый пункт' : undefined}
         onChange={(patch) => updateDraft(patch)}
         onSubmit={() => {
+          // пустая строка под делом: Enter её убирает
+          if (draft.after && !draft.title.trim()) {
+            closeInline();
+            return;
+          }
           // пустое название: ничего не создаём, карточка и клавиатура остаются
           commitInline();
           // фокус синхронно в том же обработчике: на iPhone клавиатура не закрывается

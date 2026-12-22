@@ -50,7 +50,7 @@ function OtherDayView({ date }: {date: string;}) {
       <SubHeader title={formatDateLabel(date)} subtitle={`${dayTasks.length} дел`} />
       <InlineCreate />
       {ordered.length > 0 ?
-      <DayTaskList tasks={ordered} divider="divide-line" surface="bg-canvas" showDate={false} day={date} /> :
+      <DayTaskList tasks={ordered} divider="divide-line" surface="bg-canvas" showDate={false} day={date} byTime /> :
 
       <EmptyDay onAdd={() => openQuickAdd({ date })} />
       }
@@ -155,7 +155,7 @@ function HistoryBlock({
         )}
           {dayEnd ? <HistoryDoneRow label="Завершение дня" onUndo={() => onUndoDayEnd?.()} /> : null}
           {tasks.length > 0 ?
-        <DayTaskList tasks={tasks} divider="divide-line" surface="bg-canvas" showDate={false} day={day} /> :
+        <DayTaskList tasks={tasks} divider="divide-line" surface="bg-canvas" showDate={false} day={day} noInsert /> :
         null}
         </div> :
       null}
@@ -248,7 +248,8 @@ function TodayView({ date }: {date: string;}) {
     sunrise,
     tahajjud,
     now: minutes,
-    timedTasks: timed.filter((t) => isOpenOn(t, date)),
+    // при одинаковом времени — ручной порядок
+    timedTasks: timed.filter((t) => isOpenOn(t, date)).sort(byTime),
     busyTasks: timed,
     prayersDone,
     rizqSlot: sphereSlots.rizq
@@ -287,6 +288,7 @@ function TodayView({ date }: {date: string;}) {
           showDate={false}
           sphereColor
           day={date}
+          byTime
           hideDone />
 
       );

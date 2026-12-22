@@ -23,6 +23,8 @@ import { saveUserData } from '../utils/userData';
 import type { UserSnapshot } from '../utils/userData';
 import type { BlockPlacement, BlockSpot, MovableBlock } from '../utils/blockPlacement';
 import { isRepeating, occursOn, toggleDoneDate, withDefaultDate } from '../utils/occurrence';
+import { insertTaskAfter } from '../utils/insertAfter';
+import type { InsertAfter } from '../utils/insertAfter';
 import { createSphere, deleteSphere, mergeSpheres, resolveSphere, updateSphere } from '../utils/spheres';
 import type { SphereInput, SphereResult } from '../utils/spheres';
 import type {
@@ -48,6 +50,8 @@ export type NewTask = Omit<Task, 'id' | 'status' | 'sphere' | 'period'> & {
   period?: PeriodId;
   /** id существующей задачи, с которой новая выполняется параллельно */
   parallelWithId?: string;
+  /** поставить сразу под этим делом; без него — в конец */
+  after?: InsertAfter;
 };
 
 export type NewHabit = Pick<
@@ -319,7 +323,7 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
   const fallbackPeriodRef = useRef<PeriodId>(currentPeriod.id);
   fallbackPeriodRef.current = currentPeriod.id;
 
-  const addTask = useCallback(({ parallelWithId, ...task }: NewTask): string => {
+  const addTask = useCallback(({ parallelWithId, after, ...task }: NewTask): string => {
     const id = `t${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
     setTasks((prev) => {
       const partner = parallelWithId ? prev.find((t) => t.id === parallelWithId) : undefined;
@@ -329,9 +333,7 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
       prev;
       const sphere = task.sphere ?? 'other';
       const period = periodForTime(task.time, task.period ?? fallbackPeriodRef.current);
-      return [
-      ...updated,
-      {
+      const created: Task = {
         order: Date.now(),
         ...task,
         sphere,
@@ -341,8 +343,9 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
         date: withDefaultDate({ date: task.date || undefined, time: task.time, repeat: task.repeat }, todayISO()).date,
         parallelGroup: group,
         id,
-        status: 'open' as const
-      }];
+        status: 'open'
+      };
+      return after ? insertTaskAfter(updated, created, after) : [...updated, created];
 
     });
     return id;

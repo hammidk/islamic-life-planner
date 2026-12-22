@@ -3,10 +3,13 @@ import { SortableList } from './SortableList';
 import type { DragRowState } from './SortableList';
 import { TaskActionSheet } from './TaskActionSheet';
 import { TaskItem } from './TaskItem';
+import { InlineCreate } from './InlineCreate';
+import type { EditPlace } from './InlineEdit';
 import type { TaskItemLook } from './TaskItem';
 import { TaskRow } from '../TaskRow';
 import { useApp } from '../../contexts/AppContext';
 import { useLive } from '../../contexts/LiveDataContext';
+import { afterSlot, useQuickAdd } from '../../contexts/QuickAddContext';
 import { isDoneOn } from '../../utils/occurrence';
 import { useTaskTree } from '../../hooks/useTaskTree';
 import { buildTaskTree, canMoveUnder } from '../../utils/taskTree';
@@ -23,13 +26,17 @@ interface TaskListProps {
   hideDone?: boolean;
   /** день списка: отметка повторяющегося дела — вхождение этого дня (по умолчанию сегодня) */
   day?: string;
+  /** порядок по времени, а при равном — ручной («Сегодня», экран дня) */
+  byTime?: boolean;
+  /** Enter в правке только сохраняет, новой строки нет («История») */
+  noInsert?: boolean;
 }
 
 /**
  * Список дел на любом экране: подзадачи под родителем (отступ 28 px, линия слева),
  * свайпы, долгое нажатие, перетаскивание (дело переезжает вместе с подзадачами).
  */
-export function TaskList({ tasks, look, divider = 'divide-line', hideDone = false, day }: TaskListProps) {
+export function TaskList({ tasks, look, divider = 'divide-line', hideDone = false, day, byTime = false, noInsert = false }: TaskListProps) {
   const { tasks: all, toggleTask, reorderTasks } = useApp();
   const { indentTask, outdentTask, moveTaskUnder } = useTaskTree();
   const [completing, setCompleting] = useState<string[]>([]);
@@ -38,6 +45,20 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
 
   const { todayISO } = useLive();
   const listDay = day ?? todayISO;
+
+  /** пустая строка сразу под делом; ключ постоянный — в цепочке Enter поле и фокус не пересоздаются */
+  const { mode, inlineSlot } = useQuickAdd();
+  const createBelow = (ids: string[]) => {
+    const afterId = mode === 'inline' ? ids.find((id) => inlineSlot === afterSlot(id)) : undefined;
+    return afterId ?
+    { afterId, key: 'create-below', node: <InlineCreate slot={inlineSlot} variant={look.variant} /> } :
+    null;
+  };
+  const placeOf = (ids: string[], id: string): EditPlace | undefined =>
+  noInsert ?
+  undefined :
+  { following: ids.slice(ids.indexOf(id) + 1), day: look.showPrefix ? undefined : listDay, byTime };
+  const topIds = nodes.map((n) => n.task.id);
 
   const handleToggle = (task: Task) => {
     if (!hideDone || isDoneOn(task, listDay)) {
@@ -56,7 +77,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
   const item = (
   task: Task,
   drag: DragRowState,
-  extra: {onIndent: () => void;onOutdent?: () => void;parentTitle?: string;sub?: boolean;}) =>
+  extra: {onIndent: () => void;onOutdent?: () => void;parentTitle?: string;sub?: boolean;level: string[];}) =>
 
   <TaskItem
     task={task}
@@ -64,6 +85,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
     drag={drag}
     parentTitle={extra.parentTitle}
     day={listDay}
+    place={placeOf(extra.level, task.id)}
     completing={completing.includes(task.id)}
     onToggle={handleToggle}
     onMenu={setMenuTask}
@@ -92,6 +114,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
   const renderNode = (node: TaskNode, index: number, drag: DragRowState) =>
   <div>
       {item(node.task, drag, {
+      level: topIds,
       parentTitle: node.parentTitle,
       // свайп вправо: под дело непосредственно выше; у подзадачи — тост «Глубже нельзя»
       onIndent: () => indentTask(node.task.id, nodes[index - 1]?.task.id),
@@ -102,6 +125,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
           <SortableList
         items={node.children}
         getId={(t) => t.id}
+        extra={createBelow(node.children.map((t) => t.id))}
         onReorder={reorderTasks}
         onMenu={setMenuTask}
         overlayClassName={prayer ? 'rounded-xl' : undefined}
@@ -110,6 +134,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
         renderItem={(sub, subDrag) =>
         item(sub, subDrag, {
           sub: true,
+          level: node.children.map((t) => t.id),
           onIndent: () => indentTask(sub.id, undefined),
           onOutdent: () => outdentTask(sub.id)
         })
@@ -125,6 +150,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
       <SortableList
         items={nodes}
         getId={(n) => n.task.id}
+        extra={createBelow(topIds)}
         className={`divide-y ${divider}`}
         onReorder={reorderTasks}
         onMenu={(n) => setMenuTask(n.task)}
