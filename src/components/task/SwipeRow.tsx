@@ -15,8 +15,10 @@ interface SwipeRowProps {
   confirmDelete?: boolean;
   /** свайп вправо — «сделать подзадачей» */
   onIndent?: () => void;
-  /** кнопка «Вынести» у подзадачи */
+  /** кнопка «Вынести» у подпункта чек-листа */
   onOutdent?: () => void;
+  /** подзадача дела: свайп влево сразу выносит её, кнопок нет (удаление — в меню) */
+  onSwipeOutdent?: () => void;
   onLongPress: () => void;
   disabled?: boolean;
   /** обработчики перетаскивания dnd-kit; с ними долгое нажатие — его */
@@ -33,6 +35,7 @@ interface SwipeRowProps {
 /**
  * Строка дела с жестами (useRowGestures): влево — «Удалить» (и «Вынести» у подзадачи),
  * полный свайп удаляет; вправо — «Подзадача»; долгое нажатие — меню.
+ * У подзадачи дела (onSwipeOutdent) свайп влево — «Вынести», обратный свайпу вправо.
  */
 export function SwipeRow({
   id,
@@ -42,6 +45,7 @@ export function SwipeRow({
   confirmDelete,
   onIndent,
   onOutdent,
+  onSwipeOutdent,
   onLongPress,
   disabled,
   dragListeners,
@@ -55,6 +59,7 @@ export function SwipeRow({
     id,
     actionsWidth,
     onIndent,
+    onSwipeOutdent,
     onDelete,
     confirmDelete,
     onLongPress,
@@ -85,6 +90,18 @@ export function SwipeRow({
       className={`relative overflow-hidden rounded-xl transition-opacity duration-150 ${dragging ? 'opacity-40' : ''} ${
       nestTarget ? 'ring-2 ring-primary' : ''}`
       }>
+      {onSwipeOutdent ?
+      <motion.div
+        style={{ opacity: actionsOpacity }}
+        className={`absolute inset-0 flex items-center justify-end pr-5 text-white ${variant === 'prayer' ? 'bg-white/25' : 'bg-[#8A938C]'}`}
+        aria-hidden="true">
+
+          <span className="flex items-center gap-1.5 text-[13px] font-medium">
+            Вынести
+            <IndentDecreaseIcon className="h-4 w-4" strokeWidth={2} />
+          </span>
+        </motion.div> :
+
       <motion.div
         style={{ opacity: actionsOpacity }}
         className="absolute inset-0 flex justify-end"
@@ -119,6 +136,7 @@ export function SwipeRow({
           Удалить
         </motion.button>
       </motion.div>
+      }
 
       {onIndent ?
       <motion.div

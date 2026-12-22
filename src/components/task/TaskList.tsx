@@ -136,7 +136,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
           sub: true,
           level: node.children.map((t) => t.id),
           onIndent: () => indentTask(sub.id, undefined),
-          onOutdent: () => outdentTask(sub.id)
+          onOutdent: () => outdentTask(sub.id, topIds.slice(index + 1))
         })
         } />
 

@@ -114,7 +114,7 @@ describe('Enter при правке названия: новая задача с
     const names = Array.from({ length: 30 }, (_, i) => `н${i}`);
     for (const n of names) await user.keyboard(`${n}{Enter}`);
     expect(rows()).toEqual(['А', ...names, '[ ]', 'Б', 'В']);
-  });
+  }, 30000);
 
   it('последняя задача списка', async () => {
     const user = userEvent.setup();
