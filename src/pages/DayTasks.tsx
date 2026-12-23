@@ -23,6 +23,7 @@ import { anchoredTasks, applyAnchors, orderWithAnchors, prayerAnchor } from '../
 import { compareOrder } from '../utils/taskOptions';
 import { isDayClear, openForDay } from '../utils/dayClear';
 import { closedSections, dayHistory } from '../utils/dayHistory';
+import { sortHistory } from '../utils/historyOrder';
 import type { HistoryItem } from '../utils/dayHistory';
 import { isOpenOn, isRepeating, occursOn } from '../utils/occurrence';
 import type { Task } from '../types';
@@ -296,8 +297,13 @@ function TodayView({ date }: {date: string;}) {
     dayEndDone: dayEnd,
     openTasks: openForDay(tasks, date, sectionIds).length
   });
-  /** «История»: выполненные намазы (их блоки скрыты из расписания), дела и целые разделы */
-  const history = dayHistory({ tasks, sections, day: date, prayers: (plan ?? []).filter((w) => w.prayerDone), dayEnd });
+  /** «История»: выполненные намазы (их блоки скрыты из расписания), дела и целые разделы — в порядке расписания */
+  const history = sortHistory(
+    dayHistory({ tasks, sections, day: date, prayers: (plan ?? []).filter((w) => w.prayerDone), dayEnd }),
+    plan ?? [],
+    tasks,
+    sections
+  );
 
   /** подряд идущие дела — один список (перетаскивание, свайп, меню) */
   const renderItems = (planWindow: LayerWindow, prayer: React.ReactNode) => {
