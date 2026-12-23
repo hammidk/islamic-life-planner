@@ -22,7 +22,8 @@ import { applyPlacement, flattenPlan, planItemId, shiftPlacement } from '../util
 import { anchoredTasks, applyAnchors, orderWithAnchors, prayerAnchor } from '../utils/planAnchors';
 import { compareOrder } from '../utils/taskOptions';
 import { isDayClear, openForDay } from '../utils/dayClear';
-import { closedOn } from '../utils/dayHistory';
+import { closedSections, dayHistory } from '../utils/dayHistory';
+import type { HistoryItem } from '../utils/dayHistory';
 import { isOpenOn, isRepeating, occursOn } from '../utils/occurrence';
 import type { Task } from '../types';
 
@@ -109,22 +110,30 @@ function HistoryDoneRow({ label, time, onUndo }: {label: string;time?: string;on
 
 }
 
-export interface DonePrayer {
-  id: string;
-  name: string;
-  timeLabel: string;
+/** подряд идущие дела «Истории» — один список, остальное — по одному */
+function groupHistory(items: HistoryItem[]): (Exclude<HistoryItem, {kind: 'task';}> | {kind: 'tasks';tasks: Task[];})[] {
+  const out: ReturnType<typeof groupHistory> = [];
+  items.forEach((item) => {
+    if (item.kind !== 'task') {
+      out.push(item);
+      return;
+    }
+    const last = out[out.length - 1];
+    const own = [item.task, ...item.children];
+    if (last?.kind === 'tasks') last.tasks.push(...own);else
+    out.push({ kind: 'tasks', tasks: own });
+  });
+  return out;
 }
 
 /**
- * «История · N» внизу «Сегодня»: выполненные намазы (по времени), затем дела. Свёрнута
- * по умолчанию; снятие отметки возвращает намаз или дело на своё место.
+ * «История · N» внизу «Сегодня»: намазы, дела и целиком выполненные разделы. Свёрнута
+ * по умолчанию; снятие отметки возвращает намаз, дело или раздел на своё место.
  */
 function HistoryBlock({
-  tasks,
+  items,
   day,
-  prayers = [],
   onUndoPrayer,
-  dayEnd = false,
   onUndoDayEnd,
   forceOpen = false
 
@@ -133,14 +142,15 @@ function HistoryBlock({
 
 
 
-
-}: {tasks: Task[];day: string;prayers?: DonePrayer[];onUndoPrayer?: (id: string) => void;dayEnd?: boolean;onUndoDayEnd?: () => void;forceOpen?: boolean;}) {
+}: {items: HistoryItem[];day: string;onUndoPrayer: (id: string) => void;onUndoDayEnd: () => void;forceOpen?: boolean;}) {
   const [open, setOpen] = React.useState(forceOpen);
   // день закрыт — «История» раскрывается сама: видно, что всё сделано
   React.useEffect(() => {
     if (forceOpen) setOpen(true);
   }, [forceOpen]);
-  const count = prayers.length + (dayEnd ? 1 : 0) + tasks.length;
+  const list = (tasks: Task[]) =>
+  <DayTaskList tasks={tasks} divider="divide-line" surface="bg-canvas" showDate={false} day={day} noInsert />;
+
   return (
     <section className="mt-6">
       <button
@@ -149,7 +159,7 @@ function HistoryBlock({
         aria-expanded={open}
         className="flex items-center gap-1 px-1 py-1 text-[12px] font-medium uppercase tracking-[0.08em] text-muted">
         
-        История · <span className="tabular-nums">{count}</span>
+        История · <span className="tabular-nums">{items.length}</span>
         <ChevronDownIcon
           className={`h-3.5 w-3.5 transition-transform duration-200 ease-out ${open ? '' : '-rotate-90'}`}
           strokeWidth={2}
@@ -158,13 +168,19 @@ function HistoryBlock({
       </button>
       {open ?
       <div className="divide-y divide-line opacity-70">
-          {prayers.map((p) =>
-        <HistoryDoneRow key={p.id} label={p.name} time={p.timeLabel} onUndo={() => onUndoPrayer?.(p.id)} />
+          {groupHistory(items).map((item) =>
+        item.kind === 'prayer' ?
+        <HistoryDoneRow key={item.id} label={item.name} time={item.timeLabel} onUndo={() => onUndoPrayer(item.id)} /> :
+        item.kind === 'dayEnd' ?
+        <HistoryDoneRow key="dayEnd" label="Завершение дня" onUndo={onUndoDayEnd} /> :
+        item.kind === 'section' ?
+        <div key={`section-${item.section.id}`} role="group" aria-label={`Раздел «${item.section.title}»`}>
+                <p className="truncate pt-3 text-[15px] font-semibold text-muted">{item.section.title}</p>
+                <div className="pl-[22px]">{list(item.tasks)}</div>
+              </div> :
+
+        <div key={`tasks-${item.tasks[0].id}`}>{list(item.tasks)}</div>
         )}
-          {dayEnd ? <HistoryDoneRow label="Завершение дня" onUndo={() => onUndoDayEnd?.()} /> : null}
-          {tasks.length > 0 ?
-        <DayTaskList tasks={tasks} divider="divide-line" surface="bg-canvas" showDate={false} day={day} noInsert /> :
-        null}
         </div> :
       null}
     </section>);
@@ -234,8 +250,9 @@ function TodayView({ date }: {date: string;}) {
   /** дела разделов «Сегодня» живут только в своём разделе (дело со временем занимает время, как и раньше) */
   const sectionIds = new Set(todaySections(sections).map((s) => s.id));
   const outside = tasks.filter((t) => !t.sectionId || !sectionIds.has(t.sectionId));
-  /** «История»: выполненное сегодня вместе с подзадачами */
-  const done = closedOn(tasks, date).sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? ''));
+  /** разделы, где на сегодня всё выполнено, уходят в «Историю»; остальные стоят в расписании */
+  const finished = new Set(closedSections(tasks, sections, date).map((s) => s.id));
+  const shown = sections.filter((s) => !finished.has(s.id));
 
   const rawPlan = buildTodayPlan({
     prayers,
@@ -269,7 +286,7 @@ function TodayView({ date }: {date: string;}) {
   sort(compareOrder);
 
   const order = plan ? flattenPlan(plan) : [];
-  const layers = plan ? applySectionPlacement(plan, sections, tasks) : [];
+  const layers = plan ? applySectionPlacement(plan, shown, tasks) : [];
   const prayersReady = (status === 'ready' || status === 'stale') && plan !== null;
   /** всё выполнено: на экране остаются только заголовок, карточка «+» и раскрытая «История» */
   const clear =
@@ -279,10 +296,8 @@ function TodayView({ date }: {date: string;}) {
     dayEndDone: dayEnd,
     openTasks: openForDay(tasks, date, sectionIds).length
   });
-  /** выполненные намазы дня (их блоки скрыты из расписания) — в «Историю», по времени */
-  const donePrayers: DonePrayer[] = plan ?
-  plan.filter((w) => w.prayerDone).map((w) => ({ id: w.id, name: w.name, timeLabel: w.timeLabel })) :
-  [];
+  /** «История»: выполненные намазы (их блоки скрыты из расписания), дела и целые разделы */
+  const history = dayHistory({ tasks, sections, day: date, prayers: (plan ?? []).filter((w) => w.prayerDone), dayEnd });
 
   /** подряд идущие дела — один список (перетаскивание, свайп, меню) */
   const renderItems = (planWindow: LayerWindow, prayer: React.ReactNode) => {
@@ -314,8 +329,8 @@ function TodayView({ date }: {date: string;}) {
       flush();
       if (item.kind === 'section') {
         const { section } = item;
-        const up = plan ? shiftSection(plan, sections, tasks, section.id, 'up') : undefined;
-        const down = plan ? shiftSection(plan, sections, tasks, section.id, 'down') : undefined;
+        const up = plan ? shiftSection(plan, shown, tasks, section.id, 'up') : undefined;
+        const down = plan ? shiftSection(plan, shown, tasks, section.id, 'down') : undefined;
         out.push(
           <TodaySection
             key={`section-${section.id}`}
@@ -421,7 +436,7 @@ function TodayView({ date }: {date: string;}) {
       <BlockDragLayer
         onDrop={(sphere, spot) => setBlockPlacement(date, sphere, spot)}
         sections={sections}
-        onDropSection={(id, above) => placeSection(id, spotBelow(above, sections, tasks))}>
+        onDropSection={(id, above) => placeSection(id, spotBelow(above, shown, tasks))}>
           {layers.map((w) =>
         <div key={w.id}>
               {renderItems(
@@ -455,13 +470,11 @@ function TodayView({ date }: {date: string;}) {
         }} />
       }
 
-      {done.length + donePrayers.length + (dayEnd ? 1 : 0) > 0 ?
+      {history.length > 0 ?
       <HistoryBlock
-        tasks={done}
+        items={history}
         day={date}
-        prayers={donePrayers}
         onUndoPrayer={togglePrayer}
-        dayEnd={dayEnd}
         onUndoDayEnd={() => toggleDayEnd(date)}
         forceOpen={clear} /> :
 

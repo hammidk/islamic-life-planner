@@ -105,13 +105,13 @@ describe('разделы на «Сегодня»', () => {
     expect(document.querySelectorAll('[data-row-id]')).toHaveLength(visible.length);
   });
 
-  it('выполненное уходит в «Историю», пустой раздел остаётся; свернуть', async () => {
+  it('выполненное дело уходит в «Историю», раздел с открытым остаётся; свернуть', async () => {
     const user = userEvent.setup();
-    renderApp('/today', { sections: [morning()], tasks: [inM('Вода', { date: '2026-10-01', repeat: { kind: 'daily' } })] });
+    renderApp('/today', { sections: [morning()], tasks: [inM('Вода', { date: '2026-10-01', repeat: { kind: 'daily' } }), inM('Зарядка')] });
     await user.click(screen.getByRole('button', { name: 'Выполнить: Вода' }));
     await screen.findByRole('button', { name: /История/ });
     expect(appState.tasks[0].doneDates).toEqual([TEST_TODAY]);
-    expect(rowsIn(block())).toEqual([]);
+    expect(rowsIn(block())).toEqual(['Зарядка']);
     await user.click(screen.getByRole('button', { name: 'Свернуть «Утренние»' }));
     expect(screen.queryByRole('textbox', { name: 'Дело в «Утренние»' })).toBeNull();
   });
