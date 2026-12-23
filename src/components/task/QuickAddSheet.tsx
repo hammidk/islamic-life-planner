@@ -96,6 +96,7 @@ export function QuickAddSheet({ open, onDismiss, onExpand, onCommit }: QuickAddS
               
                 <TaskComposer
                 inputRef={titleRef}
+        repeatLocked={Boolean(draft.prayerId)}
                 value={{
                   title: draft.title,
                   description: draft.description,

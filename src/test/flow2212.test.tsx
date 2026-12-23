@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { appState, renderApp } from './renderApp';
-import { swipe } from './swipe';
+import { swipe, swipeAnd } from './swipe';
 import { normalize } from '../utils/userData';
 
 /** весь экран сверху вниз: намазы, разделы и дела; «[ ]» — пустое поле */
@@ -34,8 +34,8 @@ it('сценарий 22.12 целиком: раздел с делами и по�
   // вложить и вынести
   await swipe('Чтение', 90);
   expect(get('Чтение').parentId).toBe(get('Прогулка').id);
-  await swipe('Чтение', -90);
-  await swipe('Стакан', -90);
+  await swipeAnd('Чтение', 'Вынести');
+  await swipeAnd('Стакан', 'Вынести');
   expect([get('Чтение').parentId, get('Стакан').parentId]).toEqual([undefined, undefined]);
   expect(screenRows().slice(0, 7)).toEqual(['РАЗДЕЛ', 'Вода', 'Стакан', 'Зарядка', 'prayer:fajr', 'Прогулка', 'Чтение']);
 

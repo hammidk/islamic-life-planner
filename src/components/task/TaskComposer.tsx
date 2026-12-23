@@ -7,6 +7,8 @@ import { DurationSheet } from './DurationSheet';
 import { SphereSheet } from './SphereSheet';
 import { RepeatSheet } from './RepeatSheet';
 import { repeatLabel, repeatMenuItems, repeatRuleForKey } from './repeatMenu';
+import { isRepeating } from '../../utils/occurrence';
+import { HABIT_REPEAT } from '../../utils/prayerHabits';
 import { todayISO } from '../../utils/prayer';
 import { isSubmitEnter } from '../../utils/keyboard';
 import { useSpheres } from '../../hooks/useSpheres';
@@ -47,6 +49,8 @@ interface TaskComposerProps {
    * bg-white/15 и появляются при фокусе. Состав чипов тот же, кроме сферы (она — в «Подробно»)
    */
   variant?: 'default' | 'prayer';
+  /** дело привязано к намазу: повтор каждый день, менять нельзя */
+  repeatLocked?: boolean;
 }
 
 /** Чип — только иконка; выбранное значение показывается текстом рядом */
@@ -104,7 +108,8 @@ export function TaskComposer({
   autoFocus = true,
   placeholder = 'Новое дело',
   done = false,
-  variant = 'default'
+  variant = 'default',
+  repeatLocked = false
 }: TaskComposerProps) {
   const prayer = variant === 'prayer';
   const rootRef = useRef<HTMLDivElement>(null);
@@ -140,7 +145,8 @@ export function TaskComposer({
     if (option) onChange({ date: option.date });
   };
 
-  const hasRepeat = Boolean(value.repeat && value.repeat.kind !== 'none');
+  const repeat = repeatLocked && !isRepeating(value) ? HABIT_REPEAT : value.repeat;
+  const hasRepeat = isRepeating({ repeat });
 
   /** повтору нужна опорная дата: без даты ставится сегодня */
   const applyRepeat = (rule: RepeatRule) =>
@@ -249,10 +255,10 @@ export function TaskComposer({
           chipRef={repeatChipRef}
           icon={<Repeat2Icon className={iconClass} strokeWidth={1.9} aria-hidden="true" />}
           label="Повтор"
-          value={hasRepeat ? repeatLabel(value.repeat) : undefined}
+          value={hasRepeat ? repeatLabel(repeat) : undefined}
           active={hasRepeat}
           prayer={prayer}
-          onClick={() => setRepeatMenu(true)} />
+          onClick={() => repeatLocked ? setSheet('repeat') : setRepeatMenu(true)} />
 
         <Chip
           icon={<TimerIcon className={iconClass} strokeWidth={1.9} aria-hidden="true" />}
@@ -293,12 +299,14 @@ export function TaskComposer({
 
       <RepeatSheet
         open={sheet === 'repeat'}
+        locked={repeatLocked}
         value={value.repeat}
         onSelect={applyRepeat}
         onClose={() => setSheet(null)} />
 
       <DateTimeScreen
         open={sheet === 'datetime'}
+        repeatLocked={repeatLocked}
         value={{
           date: value.date,
           time: value.time,

@@ -16,3 +16,16 @@ export async function swipe(title: string, dx: number) {
   fire('Up', 200 + dx, 0);
   await wait(450);
 }
+
+/** кнопки, открытые свайпом у этой строки, слева направо */
+export const swipeButtons = (title: string) =>
+Array.from((screen.getByLabelText(title).parentElement as HTMLElement).querySelectorAll('button[tabindex="0"]')) as HTMLButtonElement[];
+
+/** короткий свайп влево и нажатие открытой кнопки */
+export async function swipeAnd(title: string, button: string) {
+  await swipe(title, -90);
+  const found = swipeButtons(title).find((b) => b.textContent === button);
+  if (!found) throw new Error(`нет кнопки «${button}» у «${title}»`);
+  fireEvent.click(found);
+  await wait(50);
+}

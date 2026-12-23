@@ -3,7 +3,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { appState, makeTask, renderApp } from './renderApp';
 import { TEST_TODAY } from './setup';
-import { swipe } from './swipe';
+import { swipe, swipeAnd } from './swipe';
 import { normalize } from '../utils/userData';
 
 const rows = () => Array.from(document.querySelectorAll('[data-row-id]')).map((el) => el.getAttribute('aria-label'));
@@ -13,12 +13,13 @@ const get = (title: string) => appState.tasks.find((t) => t.title === title)!;
 const reloaded = () => normalize(JSON.parse(JSON.stringify({ tasks: appState.tasks, prayerItemsMigrated: true })))!.tasks;
 
 describe('вложить свайпом вправо и вынести свайпом влево', () => {
-  it.each([-80, -160, -260])('список сферы, свайп влево на %i px', async (dx) => {
+  it.each(['кнопкой «Вынести»', 'полным свайпом'])('список сферы: %s', async (how) => {
     const tasks = ['А', 'Б', 'В'].map((t) => makeTask(t, { sphere: 'rizq' }));
     const view = renderApp('/sphere/rizq', { tasks });
     await swipe('Б', 90);
     expect(get('Б').parentId).toBe(tasks[0].id);
-    await swipe('Б', dx);
+    if (how === 'полным свайпом') await swipe('Б', -260);else
+    await swipeAnd('Б', 'Вынести');
     expect(get('Б')).toBeTruthy();
     expect(get('Б').parentId).toBeUndefined();
     expect(rows()).toEqual(['А', 'Б', 'В']);
@@ -42,7 +43,7 @@ describe('вложить свайпом вправо и вынести свай�
     await user.click(screen.getByRole('button', { name: 'Показать дела: Аср' }));
     await swipe('Б', 90);
     expect(get('Б').parentId).toBe(tasks[0].id);
-    await swipe('Б', -90);
+    await swipeAnd('Б', 'Вынести');
     expect(get('Б')).toMatchObject({ prayerId: 'asr', parentId: undefined });
     expect(rows()).toEqual(['А', 'Б', 'В', 'Г']);
     const saved = reloaded();
@@ -56,7 +57,7 @@ describe('вложить свайпом вправо и вынести свай�
     const tasks = ['А', 'Б', 'В'].map((t) => makeTask(t, { sphere: 'rizq', order: undefined }));
     renderApp('/sphere/rizq', { tasks });
     await swipe('Б', 90);
-    await swipe('Б', -90);
+    await swipeAnd('Б', 'Вынести');
     expect(get('Б').parentId).toBeUndefined();
     expect(rows()).toEqual(['А', 'Б', 'В']);
   });

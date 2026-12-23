@@ -1,10 +1,14 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckIcon, ChevronRightIcon } from 'lucide-react';
-import { isDoneOn, occursOn } from '../utils/occurrence';
+import { CheckIcon, ChevronRightIcon, XIcon } from 'lucide-react';
+import { closedOn, dayHistory } from '../utils/dayHistory';
+import { sortHistory } from '../utils/historyOrder';
+import { buildTodayPlan } from '../utils/todayPlan';
+import { countedDays, isDoneOn, isSkippedOn, occursOn } from '../utils/occurrence';
 import { useLive } from '../contexts/LiveDataContext';
 import { Shell, SubHeader } from '../components/Shell';
 import { useApp } from '../contexts/AppContext';
+import type { Task } from '../types';
 import { formatDateLabel } from '../utils/calendar';
 
 interface PastDay {
@@ -25,18 +29,39 @@ function summary(day: PastDay): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Намаз или «Завершение дня» в списке выполненного сегодня */
+function DoneLine({ title, time }: {title: string;time?: string;}) {
+  return (
+    <div className="flex items-center gap-3 px-4 py-3">
+      <CheckIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={2.4} aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate text-[15px] text-ink">{title}</span>
+      {time ? <span className="shrink-0 text-[12.5px] tabular-nums text-muted">{time}</span> : null}
+    </div>);
+
+}
+
 export function History() {
   const navigate = useNavigate();
-  const { tasks, prayersDone, prayersByDate, journal } = useApp();
-  const { todayISO: APP_DATE, prayers, tahajjud } = useLive();
-  const allPrayers = [{ id: 'tahajjud', name: 'Тахаджуд', time: tahajjud.start }, ...prayers];
+  const { tasks, sections, prayersDone, prayersByDate, dayEndDone, journal } = useApp();
+  const { todayISO: APP_DATE, prayers, sunrise, tahajjud, minutes } = useLive();
 
-  const doneToday = tasks.
-  filter((t) => occursOn(t, APP_DATE) && isDoneOn(t, APP_DATE)).
-  sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''));
-  const prayersToday = allPrayers.filter((p) => prayersDone[p.id]);
+  /** только окна намазов — по ним выполненное встаёт в порядке дня */
+  const plan = buildTodayPlan({ prayers, sunrise, tahajjud, now: minutes, timedTasks: [], busyTasks: [], prayersDone }) ?? [];
+  /** то же, что в «Истории» на «Сегодня»: дела разделов — под названием раздела, подзадачи — под делом */
+  const today = sortHistory(
+    dayHistory({
+      tasks,
+      sections,
+      day: APP_DATE,
+      prayers: plan.filter((w) => w.prayerDone),
+      dayEnd: Boolean(dayEndDone[APP_DATE])
+    }),
+    plan,
+    tasks,
+    sections
+  );
 
-  const todayDone = doneToday.length;
+  const todayDone = closedOn(tasks, APP_DATE).filter((t) => isDoneOn(t, APP_DATE)).length;
   const todayTotal = tasks.filter((t) => occursOn(t, APP_DATE)).length;
 
   /** прошедшие дни собираются из реальных отметок: дела, намазы, дневник */
@@ -52,10 +77,13 @@ export function History() {
     };
 
     tasks.forEach((t) => {
-      if (!t.date || t.date >= APP_DATE || t.status === 'cancelled') return;
-      const entry = day(t.date);
-      entry.total += 1;
-      if (t.status === 'done') entry.done += 1;
+      if (t.status === 'cancelled') return;
+      countedDays(t).forEach((d) => {
+        if (d.date >= APP_DATE) return;
+        const entry = day(d.date);
+        entry.total += 1;
+        if (d.done) entry.done += 1;
+      });
     });
     Object.entries(prayersByDate).forEach(([date, marks]) => {
       if (date >= APP_DATE) return;
@@ -69,11 +97,29 @@ export function History() {
     return [...map.values()].sort((a, b) => b.date.localeCompare(a.date));
   }, [tasks, prayersByDate, journal, APP_DATE]);
 
+  const taskLine = (t: Task, level: 0 | 1 | 2) =>
+  <button
+    key={t.id}
+    type="button"
+    onClick={() => navigate(`/task/${t.id}`)}
+    className={`flex w-full items-center gap-3 py-3 pr-4 text-left transition-colors duration-150 ease-out hover:bg-canvas/60 ${['pl-4', 'pl-11', 'pl-[72px]'][level]}`}>
+
+      {isSkippedOn(t, APP_DATE) ?
+    <XIcon className="h-4 w-4 shrink-0 text-muted" strokeWidth={2.4} aria-hidden="true" /> :
+    <CheckIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={2.4} aria-hidden="true" />}
+      <span className={`min-w-0 flex-1 truncate text-[15px] ${isSkippedOn(t, APP_DATE) ? 'text-muted' : 'text-ink-soft'}`}>{t.title}</span>
+      {isSkippedOn(t, APP_DATE) ? <span className="shrink-0 text-[12.5px] text-muted">не выполнено</span> : null}
+      {t.completedAt ?
+    <span className="shrink-0 text-[12.5px] tabular-nums text-muted">{t.completedAt}</span> :
+    null}
+    </button>;
+
+
   return (
     <Shell nav>
       <SubHeader title="История" subtitle="Как проходили прошедшие дни" />
 
-      {doneToday.length > 0 || prayersToday.length > 0 ?
+      {today.length > 0 ?
       <section aria-labelledby="done-today" className="mb-6">
           <h2
           id="done-today"
@@ -82,27 +128,18 @@ export function History() {
             Выполнено сегодня
           </h2>
           <div className="divide-y divide-line rounded-card border border-line bg-surface shadow-card">
-            {prayersToday.map((p) =>
-          <div key={p.id} className="flex items-center gap-3 px-4 py-3">
-                <CheckIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={2.4} aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-[15px] text-ink">{p.name}</span>
-                <span className="shrink-0 text-[12.5px] tabular-nums text-muted">{p.time}</span>
-              </div>
-          )}
-            {doneToday.map((t) =>
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => navigate(`/task/${t.id}`)}
-            className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 ease-out hover:bg-canvas/60">
-            
-                <CheckIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={2.4} aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-[15px] text-ink-soft">{t.title}</span>
-                {t.completedAt ?
-            <span className="shrink-0 text-[12.5px] tabular-nums text-muted">{t.completedAt}</span> :
-            null}
-              </button>
-          )}
+            {today.flatMap((item) => {
+            if (item.kind === 'prayer') return [<DoneLine key={item.id} title={item.name} time={item.timeLabel} />];
+            if (item.kind === 'dayEnd') return [<DoneLine key="dayEnd" title="Завершение дня" />];
+            if (item.kind === 'section') {
+              const ids = new Set(item.tasks.map((t) => t.id));
+              return [
+              <p key={item.section.id} className="truncate px-4 py-3 text-[15px] font-semibold text-ink">{item.section.title}</p>,
+              ...item.tasks.map((t) => taskLine(t, t.parentId && ids.has(t.parentId) ? 2 : 1))];
+
+            }
+            return [taskLine(item.task, 0), ...item.children.map((t) => taskLine(t, 1))];
+          })}
           </div>
         </section> :
       null}

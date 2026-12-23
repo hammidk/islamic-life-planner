@@ -22,7 +22,9 @@ import { HISTORY_DAYS, rollHabit, toggleHabitToday } from '../utils/habits';
 import { saveUserData } from '../utils/userData';
 import type { UserSnapshot } from '../utils/userData';
 import type { BlockPlacement, BlockSpot, MovableBlock } from '../utils/blockPlacement';
-import { isRepeating, occursOn, toggleDoneDate, withDefaultDate } from '../utils/occurrence';
+import { isDoneOn, occursOn, withDefaultDate } from '../utils/occurrence';
+import { HABIT_REPEAT } from '../utils/prayerHabits';
+import { patchWithChildren, setDoneWithChildren, setSkippedWithChildren } from '../utils/taskFamily';
 import { insertTaskAfter } from '../utils/insertAfter';
 import { anchorAfterRemoval, windowIdForTime } from '../utils/planAnchors';
 import { getLive } from '../utils/live';
@@ -84,6 +86,7 @@ interface AppState {
   placeSection: (id: string, spot: SectionSpot) => void;
   /** удаляет раздел; его дела остаются в сфере без раздела */
   removeSection: (id: string) => void;
+  /** правка дела; перенос (сфера, раздел, намаз, дата) забирает подзадачи с собой */
   updateTask: (id: string, patch: Partial<Omit<Task, 'id'>>) => void;
   /** удаляет задачу вместе с её подзадачами */
   deleteTask: (id: string) => void;
@@ -93,9 +96,11 @@ interface AppState {
   reorderTasks: (ids: string[]) => void;
   /**
    * Отметка выполнения. У повторяющегося дела — только вхождение дня day (по умолчанию сегодня),
-   * статус дела не меняется; у обычного — как раньше.
+   * статус дела не меняется; у обычного — статус. Подзадачи отмечаются вместе с делом.
    */
   toggleTask: (id: string, day?: string) => void;
+  /** «Не выполнено» в этот день (по умолчанию сегодня) или снять пропуск; подзадачи — вместе с делом */
+  setSkipped: (id: string, skipped: boolean, day?: string) => void;
   /** пункты, прикреплённые к задаче или намазу (ключ — id задачи или намаза) */
   checklists: Record<string, ChecklistItem[]>;
   /** afterId — вставить сразу после этого пункта; возвращает id нового пункта */
@@ -152,6 +157,12 @@ interface AppProviderProps {
 const AppContext = createContext<AppState | null>(null);
 
 const SAVE_DELAY = 1500;
+
+/** время отметки, «HH:MM» */
+const clockStamp = (): string => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
 
 /** окно намаза, в котором стоит дело с этим временем */
 const anchorWindow = (time: string): string | null => {
@@ -365,14 +376,19 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
       prev;
       const sphere = task.sphere ?? 'other';
       const period = periodForTime(task.time, task.period ?? fallbackPeriodRef.current);
+      // подзадача привычки — в том же блоке; всё, что привязано к намазу, повторяется каждый день
+      const prayerId = task.prayerId ?? (task.parentId ? prev.find((t) => t.id === task.parentId)?.prayerId : undefined);
+      const repeat = prayerId ? HABIT_REPEAT : task.repeat;
       const created: Task = {
         order: Date.now(),
         ...task,
         sphere,
         period,
+        prayerId,
+        repeat,
         sectionId: task.sectionId || undefined,
         // время или повтор без выбранной даты — дело начинается сегодня
-        date: withDefaultDate({ date: task.date || undefined, time: task.time, repeat: task.repeat }, todayISO()).date,
+        date: withDefaultDate({ date: task.date || undefined, time: task.time, repeat }, todayISO()).date,
         parallelGroup: group,
         id,
         status: 'open'
@@ -384,14 +400,7 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
   }, []);
 
   const updateTask = useCallback((id: string, patch: Partial<Omit<Task, 'id'>>) => {
-    setTasks((prev) =>
-    prev.map((t) => {
-      if (t.id !== id) return t;
-      const next = { ...t, ...patch };
-      // время или повтор появились, а даты нет — дело начинается сегодня
-      return 'time' in patch || 'repeat' in patch || 'date' in patch ? withDefaultDate(next, todayISO()) : next;
-    })
-    );
+    setTasks((prev) => patchWithChildren(prev, id, patch, todayISO()));
   }, []);
 
   const addChecklistItem = useCallback((targetId: string, title: string, afterId?: string): string => {
@@ -503,25 +512,28 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
     );
   }, []);
 
-  const toggleTask = useCallback((id: string, day?: string) => {
-    const d = new Date();
-    const stamp = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    setTasks((prev) =>
-    prev.map((t) =>
-    t.id !== id ?
-    t :
-    isRepeating(t) ?
-    // вхождение одного дня: в следующий раз дело снова не выполнено
-    { ...t, doneDates: toggleDoneDate(t.doneDates, day ?? todayISO()) } :
-    t.status === 'done' ?
-    { ...t, status: 'open', completedAt: undefined, completedOn: undefined } :
-    { ...t, status: 'done', completedAt: stamp, completedOn: todayISO() }
-    )
-    );
+  /** отметка дела отмечает и его подзадачи, снятие — снимает */
+  const toggleTask = useCallback((id: string, day: string = todayISO()) => {
+    const stamp = clockStamp();
+    setTasks((prev) => {
+      const task = prev.find((t) => t.id === id);
+      return task ? setDoneWithChildren(prev, id, !isDoneOn(task, day), day, stamp) : prev;
+    });
+  }, []);
+
+  const setSkipped = useCallback((id: string, skipped: boolean, day: string = todayISO()) => {
+    setTasks((prev) => setSkippedWithChildren(prev, id, skipped, day));
   }, []);
 
   const setTaskStatus = useCallback((id: string, status: Task['status']) => {
-    setTasks((prev) => prev.map((t) => t.id === id ? { ...t, status } : t));
+    const day = todayISO();
+    const stamp = clockStamp();
+    setTasks((prev) => {
+      const task = prev.find((t) => t.id === id);
+      if (status === 'done') return setDoneWithChildren(prev, id, true, day, stamp);
+      const list = task?.status === 'done' ? setDoneWithChildren(prev, id, false, day, stamp) : prev;
+      return list.map((t) => t.id === id ? { ...t, status } : t);
+    });
   }, []);
 
   const toggleHabit = useCallback((id: string) => {
@@ -634,6 +646,7 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
     restoreTasks,
     reorderTasks,
     toggleTask,
+    setSkipped,
     checklists,
     addChecklistItem,
     toggleChecklistItem,

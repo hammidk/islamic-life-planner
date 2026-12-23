@@ -1,9 +1,9 @@
 import React from 'react';
-import { CheckIcon } from 'lucide-react';
+import { CheckIcon, XIcon } from 'lucide-react';
 import { SphereIcon } from './SphereIcon';
 import { useApp } from '../contexts/AppContext';
 import { useLive } from '../contexts/LiveDataContext';
-import { isDoneOn, isRepeating } from '../utils/occurrence';
+import { isDoneOn, isRepeating, isSkippedOn } from '../utils/occurrence';
 import { prayerName } from '../data/appData';
 import { useSpheres } from '../hooks/useSpheres';
 import { formatRowMeta, formatTimePrefix } from '../utils/taskOptions';
@@ -54,9 +54,10 @@ export function TaskRow({
   variant = 'default'
 }: TaskRowProps) {
   const prayer = variant === 'prayer';
-  const { toggleTask } = useApp();
+  const { toggleTask, setSkipped } = useApp();
   const { todayISO } = useLive();
   const done = checked ?? isDoneOn(task, day ?? todayISO);
+  const skipped = !done && isSkippedOn(task, day ?? todayISO);
   const inactive = task.status === 'cancelled';
   const note = task.description?.split('\n').find((line) => line.trim())?.trim();
   /** перед названием: в сферах — день и время, в остальных списках — только время, если оно есть */
@@ -73,9 +74,9 @@ export function TaskRow({
   const toggleButton =
   <button
     type="button"
-    onClick={() => onToggle ? onToggle() : toggleTask(task.id, day ?? todayISO)}
+    onClick={() => onToggle ? onToggle() : skipped ? setSkipped(task.id, false, day ?? todayISO) : toggleTask(task.id, day ?? todayISO)}
     aria-pressed={done}
-    aria-label={done ? `Отменить выполнение: ${task.title}` : `Выполнить: ${task.title}`}
+    aria-label={skipped ? `Вернуть дело: ${task.title}` : done ? `Отменить выполнение: ${task.title}` : `Выполнить: ${task.title}`}
     className={
     prayer ?
     // как прежние пункты блока: квадрат 17px в области нажатия 44px
@@ -91,10 +92,13 @@ export function TaskRow({
       }
       aria-hidden="true">
       
-          {done ? <CheckIcon className="h-3 w-3 text-primary" strokeWidth={2.8} /> : null}
+          {done ? <CheckIcon className="h-3 w-3 text-primary" strokeWidth={2.8} /> :
+      skipped ? <XIcon className="h-3 w-3 text-white/80" strokeWidth={2.8} /> : null}
         </span> :
     done ?
     <CheckIcon className="h-3.5 w-3.5 text-white" strokeWidth={2.6} /> :
+    skipped ?
+    <XIcon className="h-3.5 w-3.5 text-muted" strokeWidth={2.4} /> :
     null}
     </button>;
 
@@ -109,7 +113,7 @@ export function TaskRow({
           disabled={!onOpen}
           className="min-w-0 flex-1 py-2 text-left">
           
-          <span className={`block truncate text-[14px] leading-snug ${done || inactive ? 'text-white/60 line-through' : 'text-white/95'}`}>
+          <span className={`block truncate text-[14px] leading-snug ${done || inactive ? 'text-white/60 line-through' : skipped ? 'text-white/60' : 'text-white/95'}`}>
             {prefix ? <span className="tabular-nums text-white/70">{prefix} </span> : null}
             {task.title}
           </span>
@@ -137,7 +141,7 @@ export function TaskRow({
         
         <p
           className={`truncate text-[15px] leading-snug ${
-          done || inactive ? 'text-muted line-through' : 'text-ink'}`
+          done || inactive ? 'text-muted line-through' : skipped ? 'text-muted' : 'text-ink'}`
           }>
           
           {/* [день и время] [иконка сферы] [название] в одном текстовом элементе — обрезаются троеточием вместе */}
@@ -157,6 +161,7 @@ export function TaskRow({
               {sphere.name}
             </span> :
           null}
+          {skipped ? `${meta || sphere ? ' · ' : ''}не выполнено` : null}
         </p>
       </button>
 

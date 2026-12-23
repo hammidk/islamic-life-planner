@@ -42,7 +42,7 @@ interface RowGestureOptions {
   actionsWidth: number;
   /** свайп вправо; без него строка вправо только пружинит */
   onIndent?: () => void;
-  /** свайп влево у подзадачи дела: сразу «вынести», без кнопок и удаления */
+  /** полный свайп влево у подзадачи дела: «вынести» вместо удаления */
   onSwipeOutdent?: () => void;
   /** полный свайп влево */
   onDelete: () => void;
@@ -176,8 +176,7 @@ export function useRowGestures({
         // вправо — с сопротивлением (без отступа почти не едет), влево — до ширины строки
         const raw = start + mx;
         x.set(
-          raw > 0 ? rubber(raw, latest.current.onIndent ? 96 : 12) :
-          latest.current.onSwipeOutdent ? rubber(raw, 96) : Math.max(raw, -w)
+          raw > 0 ? rubber(raw, latest.current.onIndent ? 96 : 12) : Math.max(raw, -w)
         );
         return { start, axis };
       }
@@ -195,8 +194,9 @@ export function useRowGestures({
       if (outcome === 'indent') {
         to(0);
         latest.current.onIndent?.();
-      } else if (latest.current.onSwipeOutdent && (outcome === 'reveal' || outcome === 'delete')) {
-        // подзадача: любой свайп влево — обратное к свайпу вправо, удалить так нельзя
+      } else if (latest.current.onSwipeOutdent && outcome === 'delete') {
+        // подзадача: полный свайп влево — обратное к свайпу вправо, удалить так нельзя
+        setOpenRow(null);
         to(0);
         latest.current.onSwipeOutdent();
       } else if (outcome === 'reveal') {

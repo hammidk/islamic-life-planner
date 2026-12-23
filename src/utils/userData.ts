@@ -14,13 +14,14 @@ import { prunePlacement } from './blockPlacement';
 import type { BlockPlacement } from './blockPlacement';
 import { todayISO } from './prayer';
 import { normalizeCustomSpheres } from './spheres';
-import { pruneDoneDates } from './occurrence';
+import { pruneDoneDates, pruneSkippedDates } from './occurrence';
 import { addDays, format, isValid, parseISO } from 'date-fns';
 import { isPrayerId } from '../data/appData';
 
 /** сколько дней хранить отметки «Завершения дня» */
 const DAY_END_KEEP_DAYS = 60;
 import { migratePrayerItems } from './prayerMigration';
+import { normalizePrayerHabits } from './prayerHabits';
 
 /** Всё, что принадлежит пользователю и сохраняется в облаке */
 export interface UserSnapshot {
@@ -147,10 +148,10 @@ function normalizeSection(section: Section): Section {
 }
 
 /** Защищает приложение от повреждённых или неполных данных */
-/** Чтение данных: нормализация и однократная миграция пунктов намазов в задачи */
+/** Чтение данных: нормализация, однократная миграция пунктов намазов в задачи, дела намазов — ежедневные */
 export function normalize(raw: unknown): UserSnapshot | null {
   const snap = normalizeRaw(raw);
-  return snap ? migratePrayerItems(snap, todayISO()) : null;
+  return snap ? normalizePrayerHabits(migratePrayerItems(snap, todayISO()), todayISO()) : null;
 }
 
 function normalizeRaw(raw: unknown): UserSnapshot | null {
@@ -180,6 +181,12 @@ function normalizeRaw(raw: unknown): UserSnapshot | null {
       next = { ...next };
       if (doneDates) next.doneDates = doneDates;else
       delete next.doneDates;
+    }
+    if ('skippedDates' in next) {
+      const skippedDates = pruneSkippedDates(next, todayISO());
+      next = { ...next };
+      if (skippedDates) next.skippedDates = skippedDates;else
+      delete next.skippedDates;
     }
     return next;
   });

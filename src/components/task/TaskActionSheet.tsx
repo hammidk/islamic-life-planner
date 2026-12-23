@@ -23,6 +23,7 @@ import type { PrayerId } from '../../data/appData';
 import { useTaskDelete } from '../../hooks/useTaskDelete';
 import { useTaskTree } from '../../hooks/useTaskTree';
 import { useSpheres } from '../../hooks/useSpheres';
+import { isDoneOn, isSkippedOn } from '../../utils/occurrence';
 import { formatTaskDate, quickDates } from '../../utils/taskOptions';
 import type { Task } from '../../types';
 
@@ -31,6 +32,8 @@ type View = 'main' | 'date' | 'move' | 'parent' | 'prayer';
 interface TaskActionSheetProps {
   task: Task | null;
   onClose: () => void;
+  /** день списка: отметка относится к нему (по умолчанию сегодня) */
+  day?: string;
 }
 
 const titles: Record<Exclude<View, 'main'>, string> = {
@@ -69,14 +72,15 @@ function ActionRow({
 
 }
 
-export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
+export function TaskActionSheet({ task, onClose, day }: TaskActionSheetProps) {
   const navigate = useNavigate();
-  const { tasks, sections, updateTask, toggleTask } = useApp();
+  const { tasks, sections, updateTask, toggleTask, setSkipped } = useApp();
   const remove = useTaskDelete();
   const { outdentTask, moveTaskUnder } = useTaskTree();
   const [view, setView] = useState<View>('main');
   const { spheres, getSphere } = useSpheres();
   const { todayISO } = useLive();
+  const listDay = day ?? todayISO;
 
   useEffect(() => {
     if (task) setView('main');
@@ -141,9 +145,10 @@ export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
         <div className="-mx-3 mt-3">
           <ActionRow
             icon={<CheckCircle2Icon className={iconClass} strokeWidth={1.8} />}
-            label={t.status === 'done' ? 'Вернуть в работу' : 'Отметить как завершённое'}
+            label={isDoneOn(t, listDay) || isSkippedOn(t, listDay) ? 'Вернуть в работу' : 'Отметить как завершённое'}
             onClick={() => {
-              toggleTask(t.id);
+              if (isSkippedOn(t, listDay)) setSkipped(t.id, false, listDay);else
+              toggleTask(t.id, listDay);
               onClose();
             }} />
           
@@ -190,11 +195,10 @@ export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
 
   };
 
-  /** привязка к блоку намаза; подзадачи переезжают вместе с задачей */
+  /** привязка к блоку намаза; подзадачи переезжают вместе с задачей (updateTask) */
   const bindPrayer = (t: Task, prayerId: PrayerId | undefined) => {
     // задача блока показывается по дате — без даты она начинается сегодня
     updateTask(t.id, prayerId ? { prayerId, date: t.date ?? todayISO } : { prayerId: undefined });
-    tasks.filter((c) => c.parentId === t.id).forEach((c) => updateTask(c.id, { prayerId }));
     onClose();
   };
 
@@ -254,10 +258,6 @@ export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
         const own = sections.filter((sec) => sec.sphere === s.id);
         const move = (sectionId?: string) => {
           updateTask(t.id, { sphere: s.id, sectionId, parentId: undefined });
-          // подзадачи переезжают вместе с задачей
-          tasks.
-          filter((c) => c.parentId === t.id).
-          forEach((c) => updateTask(c.id, { sphere: s.id }));
           onClose();
         };
         return (

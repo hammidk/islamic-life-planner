@@ -63,9 +63,17 @@ export function isDoneOn(task: Pick<Task, 'repeat' | 'status' | 'doneDates'>, da
   return isRepeating(task) ? Boolean(task.doneDates?.includes(day)) : task.status === 'done';
 }
 
+/** «Не выполнено»: повторяющееся пропущено в этот день, обычное — вообще */
+export const isSkippedOn = (task: Pick<Task, 'repeat' | 'skippedDates'>, day: string): boolean =>
+isRepeating(task) ? Boolean(task.skippedDates?.includes(day)) : Boolean(task.skippedDates?.length);
+
+/** Обычное дело ещё предстоит, какой бы ни была его дата */
+export const isPending = (task: Task): boolean =>
+task.status === 'open' && (isRepeating(task) || !task.skippedDates?.length);
+
 /** Открытое вхождение в этот день — то, что ещё нужно сделать */
 export const isOpenOn = (task: Task, day: string): boolean =>
-occursOn(task, day) && !isDoneOn(task, day) && (isRepeating(task) || task.status === 'open');
+occursOn(task, day) && !isDoneOn(task, day) && !isSkippedOn(task, day) && (isRepeating(task) || task.status === 'open');
 
 /** Ближайшее вхождение не раньше from (до года вперёд); null — нет */
 export function nextOccurrence(task: Pick<Task, 'date' | 'repeat' | 'status'>, from: string): string | null {
@@ -96,9 +104,31 @@ export function toggleDoneDate(doneDates: string[] | undefined, day: string): st
 
 /** Только корректные даты не старше 60 дней от today */
 export function pruneDoneDates(raw: unknown, today: string): string[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
   const base = parse(today);
   const oldest = base ? iso(addDays(base, -DONE_DATES_KEEP_DAYS)) : '';
+  return validDates(raw, oldest);
+}
+
+/**
+ * Пропуски: у повторяющегося — как отметки, за 60 дней. У обычного дела срока нет: иначе
+ * пропущенное через два месяца снова стало бы открытым.
+ */
+export const pruneSkippedDates = (task: Pick<Task, 'repeat' | 'skippedDates'>, today: string): string[] | undefined =>
+isRepeating(task) ? pruneDoneDates(task.skippedDates, today) : validDates(task.skippedDates, '');
+
+function validDates(raw: unknown, oldest: string): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
   const kept = [...new Set(raw.filter((d): d is string => typeof d === 'string' && parse(d) !== null && d >= oldest))].sort();
   return kept.length > 0 ? kept : undefined;
+}
+
+/**
+ * Вхождения дела для статистики прошедших дней: обычное — одно, в свою дату; повторяющееся —
+ * каждый отмеченный день и дата начала (как и раньше, даже если она не отмечена).
+ */
+export function countedDays(task: Task): {date: string;done: boolean;}[] {
+  if (!isRepeating(task)) return task.date ? [{ date: task.date, done: task.status === 'done' }] : [];
+  const done = task.doneDates ?? [];
+  const days = done.map((date) => ({ date, done: true }));
+  return task.date && !done.includes(task.date) ? [{ date: task.date, done: false }, ...days] : days;
 }

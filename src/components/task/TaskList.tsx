@@ -10,7 +10,7 @@ import { TaskRow } from '../TaskRow';
 import { useApp } from '../../contexts/AppContext';
 import { useLive } from '../../contexts/LiveDataContext';
 import { afterSlot, useQuickAdd } from '../../contexts/QuickAddContext';
-import { isDoneOn } from '../../utils/occurrence';
+import { isDoneOn, isSkippedOn } from '../../utils/occurrence';
 import { useTaskTree } from '../../hooks/useTaskTree';
 import { buildTaskTree, canMoveUnder } from '../../utils/taskTree';
 import type { TaskNode } from '../../utils/taskTree';
@@ -39,7 +39,7 @@ interface TaskListProps {
  * свайпы, долгое нажатие, перетаскивание (дело переезжает вместе с подзадачами).
  */
 export function TaskList({ tasks, look, divider = 'divide-line', hideDone = false, day, byTime = false, noInsert = false, newRepeat }: TaskListProps) {
-  const { tasks: all, toggleTask, reorderTasks } = useApp();
+  const { tasks: all, toggleTask, setSkipped, reorderTasks } = useApp();
   const { indentTask, outdentTask, moveTaskUnder } = useTaskTree();
   const [completing, setCompleting] = useState<string[]>([]);
   const [menuTask, setMenuTask] = useState<Task | null>(null);
@@ -63,6 +63,11 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
   const topIds = nodes.map((n) => n.task.id);
 
   const handleToggle = (task: Task) => {
+    // тап по ✕ возвращает пропущенное дело на место
+    if (isSkippedOn(task, listDay)) {
+      setSkipped(task.id, false, listDay);
+      return;
+    }
     if (!hideDone || isDoneOn(task, listDay)) {
       toggleTask(task.id, listDay);
       return;
@@ -88,9 +93,10 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
     parentTitle={extra.parentTitle}
     day={listDay}
     place={placeOf(extra.level, task.id)}
-    completing={completing.includes(task.id)}
+    completing={completing.includes(task.id) || Boolean(task.parentId && completing.includes(task.parentId))}
     onToggle={handleToggle}
     onMenu={setMenuTask}
+    onSkip={isSkippedOn(task, listDay) ? undefined : () => setSkipped(task.id, true, listDay)}
     onIndent={extra.onIndent}
     onOutdent={extra.onOutdent} />;
 
@@ -169,7 +175,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
         }
         renderItem={(n, drag) => renderNode(n, nodes.indexOf(n), drag)} />
 
-      <TaskActionSheet task={menuTask} onClose={() => setMenuTask(null)} />
+      <TaskActionSheet task={menuTask} day={listDay} onClose={() => setMenuTask(null)} />
     </>);
 
 }

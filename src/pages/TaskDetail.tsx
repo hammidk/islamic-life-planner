@@ -1,10 +1,12 @@
 import React from 'react';
 import { useParams } from 'react-router-dom';
-import { CheckIcon, CornerDownRightIcon } from 'lucide-react';
+import { CheckIcon, CornerDownRightIcon, XIcon } from 'lucide-react';
 import { Shell, SubHeader } from '../components/Shell';
 import { Checklist } from '../components/Checklist';
 import { TaskDetailForm } from '../components/task/TaskDetailForm';
 import { useApp } from '../contexts/AppContext';
+import { useLive } from '../contexts/LiveDataContext';
+import { isDoneOn, isSkippedOn } from '../utils/occurrence';
 import { useBack } from '../hooks/useBack';
 import { periodForTime } from '../utils/prayer';
 import type { Task } from '../types';
@@ -12,7 +14,8 @@ import type { Task } from '../types';
 export function TaskDetail() {
   const { id } = useParams();
   const back = useBack();
-  const { tasks, goals, checklists, toggleTask, setTaskStatus, updateTask, getSphere } = useApp();
+  const { todayISO } = useLive();
+  const { tasks, goals, checklists, toggleTask, setSkipped, setTaskStatus, updateTask, getSphere } = useApp();
 
   const task = tasks.find((t) => t.id === id);
 
@@ -27,7 +30,8 @@ export function TaskDetail() {
 
   const parent =
   goals.find((g) => g.id === task.parentId) ?? tasks.find((t) => t.id === task.parentId);
-  const done = task.status === 'done';
+  const done = isDoneOn(task, todayISO);
+  const skipped = !done && isSkippedOn(task, todayISO);
   const checklistCount = (checklists[task.id] ?? []).length;
 
   return (
@@ -38,14 +42,15 @@ export function TaskDetail() {
         <div className="flex items-start gap-3">
           <button
             type="button"
-            onClick={() => toggleTask(task.id)}
+            onClick={() => skipped ? setSkipped(task.id, false) : toggleTask(task.id)}
             aria-pressed={done}
-            aria-label={done ? 'Отменить выполнение' : 'Отметить выполненным'}
+            aria-label={skipped ? 'Вернуть дело' : done ? 'Отменить выполнение' : 'Отметить выполненным'}
             className={`mt-0.5 flex h-[25px] w-[25px] shrink-0 items-center justify-center rounded-full border transition-colors duration-150 ease-out ${
             done ? 'border-primary bg-primary' : 'border-[#CBD2C9]'}`
             }>
             
-            {done ? <CheckIcon className="h-3.5 w-3.5 text-white" strokeWidth={2.6} /> : null}
+            {done ? <CheckIcon className="h-3.5 w-3.5 text-white" strokeWidth={2.6} /> :
+            skipped ? <XIcon className="h-3.5 w-3.5 text-muted" strokeWidth={2.4} /> : null}
           </button>
           <input
             value={task.title}
@@ -77,6 +82,7 @@ export function TaskDetail() {
           duration: task.duration ? String(task.duration) : '',
           reminder: task.reminder,
           repeat: task.repeat,
+          repeatLocked: Boolean(task.prayerId),
           urgent: task.urgent,
           sphere: task.sphere,
           sectionId: task.sectionId ?? '',

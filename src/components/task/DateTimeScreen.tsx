@@ -19,6 +19,7 @@ import { IosSwitch } from '../ui/IosSwitch';
 import { PopoverMenu } from '../ui/PopoverMenu';
 import type { PopoverItem } from '../ui/PopoverMenu';
 import { RepeatSheet } from './RepeatSheet';
+import { HABIT_REPEAT } from '../../utils/prayerHabits';
 import { repeatLabel, repeatMenuItems, repeatRuleForKey } from './repeatMenu';
 import { useSheetBackGuard } from '../../hooks/useSheetBackGuard';
 import { todayISO } from '../../utils/prayer';
@@ -44,6 +45,8 @@ export interface DateTimeValue {
 interface DateTimeScreenProps {
   open: boolean;
   value: DateTimeValue;
+  /** дело привязано к намазу: повтор только показывается */
+  repeatLocked?: boolean;
   /** галочка: применить */
   onApply: (value: DateTimeValue) => void;
   /** крестик или жест «назад»: закрыть без сохранения */
@@ -326,7 +329,7 @@ const Collapse = ({ open, children }: {open: boolean;children: React.ReactNode;}
 type MenuKind = 'repeat' | 'reminder' | null;
 
 /** Полноэкранный «Дата и время» по образцу «Напоминаний» iOS: дата, время, срочное, повтор, раннее напоминание */
-export function DateTimeScreen({ open, value, onApply, onClose }: DateTimeScreenProps) {
+export function DateTimeScreen({ open, value, repeatLocked = false, onApply, onClose }: DateTimeScreenProps) {
   const [draft, setDraft] = useState<DateTimeValue>(value);
   const [dateOpen, setDateOpen] = useState(false);
   const [menu, setMenu] = useState<MenuKind>(null);
@@ -366,7 +369,7 @@ export function DateTimeScreen({ open, value, onApply, onClose }: DateTimeScreen
   };
 
   const repeatItems = repeatMenuItems(draft.repeat);
-  const repeatText = repeatLabel(draft.repeat);
+  const repeatText = repeatLabel(repeatLocked && !draft.repeat ? HABIT_REPEAT : draft.repeat);
 
   const relativeOptions = [
   { key: 'r0', label: 'В момент события', minutes: 0 },
@@ -509,7 +512,7 @@ export function DateTimeScreen({ open, value, onApply, onClose }: DateTimeScreen
                 </p>
 
                 <div className="mt-6 overflow-hidden rounded-[22px] bg-surface">
-                  <button ref={repeatRef} type="button" onClick={() => setMenu('repeat')} className={menuRow}>
+                  <button ref={repeatRef} type="button" onClick={() => repeatLocked ? setRepeatSheet(true) : setMenu('repeat')} className={menuRow}>
                     <Repeat2Icon className={rowIcon} strokeWidth={1.8} aria-hidden="true" />
                     <span className="flex-1 text-[17px] text-ink">Повтор</span>
                     <span className="min-w-0 truncate text-[17px] text-muted">{repeatText}</span>
@@ -548,6 +551,7 @@ export function DateTimeScreen({ open, value, onApply, onClose }: DateTimeScreen
       <RepeatSheet
         open={open && repeatSheet}
         value={draft.repeat}
+        locked={repeatLocked}
         onSelect={(rule) => patch({ repeat: rule })}
         onClose={() => setRepeatSheet(false)} />
 

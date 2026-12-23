@@ -41,7 +41,7 @@ describe('создание в блоке намаза = создание зад�
     expect(document.activeElement).toBe(input);
     // дата уже задана — чип активный (white/25), остальные — white/15
     expect(screen.getByRole('button', { name: /^Дата/ }).className).toContain('bg-white/25');
-    expect(screen.getByRole('button', { name: 'Повтор' }).className).toContain('bg-white/15');
+    expect(screen.getByRole('button', { name: 'Повтор: Каждый день' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Длительность' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Подробно' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Сфера/ })).toBeNull();
@@ -203,19 +203,20 @@ describe('миграция старых пунктов намазов', () => {
     }
   };
 
-  it('каждый пункт намаза — задача блока: «Вера», сегодня, без повтора; исходники на месте', () => {
+  it('каждый пункт намаза — ежедневная задача блока: «Вера», с сегодняшнего дня; исходники на месте', () => {
     const snap = normalize(old)!;
     expect(snap.prayerItemsMigrated).toBe(true);
     const migrated = snap.tasks.filter((t) => t.prayerId);
     expect(migrated).toEqual([
-    { id: 'pt_fajr_p1', title: 'Азкары', sphere: 'faith', period: 'untilDhuhr', status: 'done', date: TEST_TODAY, prayerId: 'fajr', order: 0 },
+    { id: 'pt_fajr_p1', title: 'Азкары', sphere: 'faith', period: 'untilDhuhr', status: 'open', date: TEST_TODAY, prayerId: 'fajr', order: 0, repeat: { kind: 'daily' } },
     {
       id: 'pt_fajr_p2', title: 'Аят аль-Курси', sphere: 'faith', period: 'untilDhuhr', status: 'open', date: TEST_TODAY,
-      prayerId: 'fajr', order: 1, description: 'после салама', parentId: 'pt_fajr_p1'
+      prayerId: 'fajr', order: 1, repeat: { kind: 'daily' }, description: 'после салама', parentId: 'pt_fajr_p1'
     },
-    { id: 'pt_tahajjud_t1', title: 'Витр', sphere: 'faith', period: 'untilDhuhr', status: 'open', date: TEST_TODAY, prayerId: 'tahajjud', order: 0 }]
+    { id: 'pt_tahajjud_t1', title: 'Витр', sphere: 'faith', period: 'untilDhuhr', status: 'open', date: TEST_TODAY, prayerId: 'tahajjud', order: 0, repeat: { kind: 'daily' } }]
     );
-    expect(migrated.every((t) => !t.repeat && !t.doneDates)).toBe(true);
+    // когда старый пункт отметили, неизвестно — отметка дня не ставится
+    expect(migrated.every((t) => !t.doneDates)).toBe(true);
     // пункты дел не трогаются, исходные записи не удаляются
     expect(snap.checklists.fajr).toHaveLength(3);
     expect(snap.checklists['task-x']).toHaveLength(1);

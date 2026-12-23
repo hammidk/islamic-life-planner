@@ -1,4 +1,4 @@
-import { isOpenOn, isRepeating } from './occurrence';
+import { isOpenOn, isPending, isRepeating } from './occurrence';
 import { planItemId } from './blockPlacement';
 import { spotAfter, taskAnchor } from './planAnchors';
 import type { PlanItem, PlanWindow } from './todayPlan';
@@ -19,7 +19,7 @@ export const todaySections = (sections: Section[]) => sections.filter((s) => s.t
 export const sectionTasksOn = (tasks: Task[], sectionId: string, day: string): Task[] =>
 tasks.filter(
   (t) =>
-  t.sectionId === sectionId && !t.prayerId && (isRepeating(t) ? isOpenOn(t, day) : t.status === 'open')
+  t.sectionId === sectionId && !t.prayerId && (isRepeating(t) ? isOpenOn(t, day) : isPending(t))
 );
 
 /**
