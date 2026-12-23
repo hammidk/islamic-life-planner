@@ -14,7 +14,7 @@ import { prunePlacement } from './blockPlacement';
 import type { BlockPlacement } from './blockPlacement';
 import { todayISO } from './prayer';
 import { normalizeCustomSpheres } from './spheres';
-import { pruneDoneDates } from './occurrence';
+import { pruneDoneDates, pruneSkippedDates } from './occurrence';
 import { addDays, format, isValid, parseISO } from 'date-fns';
 import { isPrayerId } from '../data/appData';
 
@@ -181,6 +181,12 @@ function normalizeRaw(raw: unknown): UserSnapshot | null {
       next = { ...next };
       if (doneDates) next.doneDates = doneDates;else
       delete next.doneDates;
+    }
+    if ('skippedDates' in next) {
+      const skippedDates = pruneSkippedDates(next, todayISO());
+      next = { ...next };
+      if (skippedDates) next.skippedDates = skippedDates;else
+      delete next.skippedDates;
     }
     return next;
   });

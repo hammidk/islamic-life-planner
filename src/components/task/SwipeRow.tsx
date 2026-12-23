@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion, useTransform } from 'framer-motion';
-import { IndentIncreaseIcon, IndentDecreaseIcon, Trash2Icon } from 'lucide-react';
+import { IndentIncreaseIcon, IndentDecreaseIcon, Trash2Icon, XIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useRowGestures } from '../../hooks/useRowGestures';
 
 const ACTION_WIDTH = 76;
@@ -17,8 +18,10 @@ interface SwipeRowProps {
   onIndent?: () => void;
   /** кнопка «Вынести» у подпункта чек-листа */
   onOutdent?: () => void;
-  /** подзадача дела: свайп влево сразу выносит её, кнопок нет (удаление — в меню) */
+  /** подзадача дела: кнопка «Вынести» первая, полный свайп влево выносит, а не удаляет */
   onSwipeOutdent?: () => void;
+  /** кнопка «Не выполнено»; нет — дело уже пропущено или это пункт чек-листа */
+  onSkip?: () => void;
   onLongPress: () => void;
   disabled?: boolean;
   /** обработчики перетаскивания dnd-kit; с ними долгое нажатие — его */
@@ -33,9 +36,9 @@ interface SwipeRowProps {
 }
 
 /**
- * Строка дела с жестами (useRowGestures): влево — «Удалить» (и «Вынести» у подзадачи),
- * полный свайп удаляет; вправо — «Подзадача»; долгое нажатие — меню.
- * У подзадачи дела (onSwipeOutdent) свайп влево — «Вынести», обратный свайпу вправо.
+ * Строка дела с жестами (useRowGestures): влево — кнопки «Не выполнено» и «Удалить» (у подзадачи
+ * ещё «Вынести»), полный свайп удаляет; вправо — «Подзадача»; долгое нажатие — меню.
+ * У подзадачи дела (onSwipeOutdent) полный свайп влево — «Вынести», обратный свайпу вправо.
  */
 export function SwipeRow({
   id,
@@ -46,6 +49,7 @@ export function SwipeRow({
   onIndent,
   onOutdent,
   onSwipeOutdent,
+  onSkip,
   onLongPress,
   disabled,
   dragListeners,
@@ -54,7 +58,9 @@ export function SwipeRow({
   variant = 'default',
   children
 }: SwipeRowProps) {
-  const actionsWidth = ACTION_WIDTH * (onOutdent ? 2 : 1);
+  const outdent = onSwipeOutdent ?? onOutdent;
+  const buttons = 1 + (outdent ? 1 : 0) + (onSkip ? 1 : 0);
+  const actionsWidth = ACTION_WIDTH * buttons;
   const { rootRef, x, isOpen, lifted, close, bind } = useRowGestures({
     id,
     actionsWidth,
@@ -68,8 +74,8 @@ export function SwipeRow({
   });
   const indentOpacity = useTransform(x, [0, 16, 64], [0, 0.6, 1]);
   const actionsOpacity = useTransform(x, [-24, -4, 0], [1, 0.4, 0]);
-  /** «Удалить» растягивается при полном свайпе */
-  const deleteWidth = useTransform(x, (v) => Math.max(ACTION_WIDTH, -v - (onOutdent ? ACTION_WIDTH : 0)));
+  /** при полном свайпе растягивается та кнопка, которая сработает */
+  const stretched = useTransform(x, (v) => Math.max(ACTION_WIDTH, -v - ACTION_WIDTH * (buttons - 1)));
   const up = lifted;
 
   /** обработчики жестов и dnd-kit висят на одном элементе — вызываются оба */
@@ -84,59 +90,37 @@ export function SwipeRow({
     });
   }
 
+  const action = (text: string, Icon: LucideIcon, color: string, run: () => void, stretch = false) =>
+  <motion.button
+    type="button"
+    tabIndex={isOpen ? 0 : -1}
+    onClick={() => {
+      close();
+      run();
+    }}
+    style={{ width: stretch ? stretched : ACTION_WIDTH }}
+    className={`flex shrink-0 flex-col items-center justify-center gap-0.5 text-center text-[12px] font-medium leading-tight text-white ${color}`}>
+
+      <Icon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+      <span style={{ width: ACTION_WIDTH - 12 }}>{text}</span>
+    </motion.button>;
+
+
   return (
     <div
       ref={rootRef}
       className={`relative overflow-hidden rounded-xl transition-opacity duration-150 ${dragging ? 'opacity-40' : ''} ${
       nestTarget ? 'ring-2 ring-primary' : ''}`
       }>
-      {onSwipeOutdent ?
-      <motion.div
-        style={{ opacity: actionsOpacity }}
-        className={`absolute inset-0 flex items-center justify-end pr-5 text-white ${variant === 'prayer' ? 'bg-white/25' : 'bg-[#8A938C]'}`}
-        aria-hidden="true">
-
-          <span className="flex items-center gap-1.5 text-[13px] font-medium">
-            Вынести
-            <IndentDecreaseIcon className="h-4 w-4" strokeWidth={2} />
-          </span>
-        </motion.div> :
-
       <motion.div
         style={{ opacity: actionsOpacity }}
         className="absolute inset-0 flex justify-end"
         aria-hidden={!isOpen}>
 
-        {onOutdent ?
-        <button
-          type="button"
-          tabIndex={isOpen ? 0 : -1}
-          onClick={() => {
-            close();
-            onOutdent();
-          }}
-          style={{ width: ACTION_WIDTH }}
-          className="flex shrink-0 flex-col items-center justify-center gap-0.5 bg-[#8A938C] text-[12px] font-medium text-white">
-
-            <IndentDecreaseIcon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-            Вынести
-          </button> :
-        null}
-        <motion.button
-          type="button"
-          tabIndex={isOpen ? 0 : -1}
-          onClick={() => {
-            close();
-            onDelete();
-          }}
-          style={{ width: deleteWidth }}
-          className="flex shrink-0 flex-col items-center justify-center gap-0.5 bg-[#D93B30] text-[12px] font-medium text-white">
-
-          <Trash2Icon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-          Удалить
-        </motion.button>
+        {outdent ? action('Вынести', IndentDecreaseIcon, variant === 'prayer' ? 'bg-white/15' : 'bg-[#8A938C]', outdent, Boolean(onSwipeOutdent)) : null}
+        {onSkip ? action('Не выполнено', XIcon, variant === 'prayer' ? 'bg-white/25' : 'bg-[#6B756E]', onSkip) : null}
+        {action('Удалить', Trash2Icon, 'bg-[#D93B30]', onDelete, !onSwipeOutdent)}
       </motion.div>
-      }
 
       {onIndent ?
       <motion.div

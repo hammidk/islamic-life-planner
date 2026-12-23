@@ -1,9 +1,9 @@
-import { isOpenOn, isRepeating } from './occurrence';
+import { isOpenOn, isPending, isRepeating } from './occurrence';
 import type { Task } from '../types';
 
 /** блоки «Удел» и «Прочее» на «Сегодня»: дела без времени, на этот день или без даты */
 const inTodayList = (t: Task) =>
-(t.sphere === 'rizq' || t.sphere === 'other') && !t.prayerId && !t.time && !t.date && !isRepeating(t) && t.status === 'open';
+(t.sphere === 'rizq' || t.sphere === 'other') && !t.prayerId && !t.time && !t.date && !isRepeating(t) && isPending(t);
 
 /**
  * Невыполненное на этот день: вхождения дел (в том числе задачи намазов), дела «Удела» и «Прочего»
@@ -14,7 +14,7 @@ export function openForDay(tasks: Task[], day: string, sectionIds: Set<string> =
     (t) =>
     isOpenOn(t, day) ||
     inTodayList(t) ||
-    Boolean(t.sectionId && sectionIds.has(t.sectionId)) && !t.prayerId && !isRepeating(t) && t.status === 'open'
+    Boolean(t.sectionId && sectionIds.has(t.sectionId)) && !t.prayerId && !isRepeating(t) && isPending(t)
   );
 }
 

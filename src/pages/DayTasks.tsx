@@ -25,7 +25,7 @@ import { isDayClear, openForDay } from '../utils/dayClear';
 import { closedSections, dayHistory } from '../utils/dayHistory';
 import { sortHistory } from '../utils/historyOrder';
 import type { HistoryItem } from '../utils/dayHistory';
-import { isOpenOn, isRepeating, occursOn } from '../utils/occurrence';
+import { isOpenOn, isPending, isRepeating, isSkippedOn, occursOn } from '../utils/occurrence';
 import type { Task } from '../types';
 
 const byTime = (a: Task, b: Task) =>
@@ -247,7 +247,8 @@ function TodayView({ date }: {date: string;}) {
    * только в блоке своего намаза: не строки окон и не занимают время в «Свободно»
    */
   const dayTasks = tasks.filter((t) => !t.prayerId && occursOn(t, date));
-  const timed = dayTasks.filter((t) => t.time);
+  // пропущенное («Не выполнено») время не занимает
+  const timed = dayTasks.filter((t) => t.time && !isSkippedOn(t, date));
   /** дела разделов «Сегодня» живут только в своём разделе (дело со временем занимает время, как и раньше) */
   const sectionIds = new Set(todaySections(sections).map((s) => s.id));
   const outside = tasks.filter((t) => !t.sectionId || !sectionIds.has(t.sectionId));
@@ -282,7 +283,7 @@ function TodayView({ date }: {date: string;}) {
     !anchored?.placed.has(t.id) &&
     !t.prayerId &&
     !t.time && (
-    isRepeating(t) ? isOpenOn(t, date) : t.status === 'open' && (!t.date || occursOn(t, date)))
+    isRepeating(t) ? isOpenOn(t, date) : isPending(t) && (!t.date || occursOn(t, date)))
   ).
   sort(compareOrder);
 

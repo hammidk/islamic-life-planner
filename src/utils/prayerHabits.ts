@@ -1,4 +1,4 @@
-import { isRepeating, pruneDoneDates } from './occurrence';
+import { isRepeating, pruneDoneDates, pruneSkippedDates } from './occurrence';
 import type { RepeatRule, Task } from '../types';
 import type { UserSnapshot } from './userData';
 
@@ -12,6 +12,9 @@ export const HABIT_REPEAT: RepeatRule = { kind: 'daily' };
 export function toHabit(task: Task, today: string): Task {
   if (isRepeating(task)) return task;
   const next: Task = { ...task, repeat: HABIT_REPEAT };
+  const skippedDates = pruneSkippedDates(next, today);
+  if (skippedDates) next.skippedDates = skippedDates;else
+  delete next.skippedDates;
   if (task.status !== 'done') return next;
   next.status = 'open';
   delete next.completedAt;
@@ -66,6 +69,10 @@ function mergeDuplicates(snap: UserSnapshot, today: string): UserSnapshot {
     if (copies.length > 0) {
       const doneDates = pruneDoneDates([t, ...copies].flatMap((c) => c.doneDates ?? []), today);
       if (doneDates) next.doneDates = doneDates;
+      // выполнено хотя бы в одном из дублей — значит, не пропущено
+      const skipped = [t, ...copies].flatMap((c) => c.skippedDates ?? []).filter((d) => !doneDates?.includes(d));
+      if (skipped.length > 0) next.skippedDates = [...new Set(skipped)].sort();else
+      delete next.skippedDates;
       const note = t.description ?? copies.find((c) => c.description)?.description;
       if (note) next.description = note;
     }

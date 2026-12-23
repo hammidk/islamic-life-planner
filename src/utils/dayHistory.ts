@@ -1,24 +1,24 @@
-import { isDoneOn, isOpenOn, isRepeating, occursOn } from './occurrence';
+import { isDoneOn, isOpenOn, isRepeating, isSkippedOn, occursOn } from './occurrence';
 import { sectionTasksOn, todaySections } from './sectionPlacement';
 import { compareOrder } from './taskOptions';
 import { buildTaskTree } from './taskTree';
 import type { Section, Task } from '../types';
 
 /**
- * Выполненное за день: у повторов — отмеченное вхождение, у обычных — completedOn (в старых
+ * Закрытое за день — выполненное и пропущенное («Не выполнено»): у повторов — отмеченное вхождение, у обычных — completedOn (в старых
  * данных без него — дела на этот день). Выполненные раньше подзадачи идут вместе с родителем.
  */
 export function closedOn(tasks: Task[], day: string): Task[] {
   const own = new Set(
     tasks.
     filter((t) =>
-    isRepeating(t) ?
-    t.status !== 'cancelled' && isDoneOn(t, day) :
-    t.status === 'done' && (t.completedOn ? t.completedOn === day : occursOn(t, day))
+    t.status !== 'cancelled' && (
+    Boolean(t.skippedDates?.includes(day)) || (
+    isRepeating(t) ? isDoneOn(t, day) : t.status === 'done' && (t.completedOn ? t.completedOn === day : occursOn(t, day))))
     ).
     map((t) => t.id)
   );
-  return tasks.filter((t) => own.has(t.id) || Boolean(t.parentId && own.has(t.parentId)) && isDoneOn(t, day));
+  return tasks.filter((t) => own.has(t.id) || t.status !== 'cancelled' && Boolean(t.parentId && own.has(t.parentId)) && (isDoneOn(t, day) || isSkippedOn(t, day)));
 }
 
 /** Элемент «Истории» дня: раздел со всеми делами — один элемент, подзадачи — внутри своего дела */

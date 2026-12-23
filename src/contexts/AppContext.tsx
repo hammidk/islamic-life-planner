@@ -24,7 +24,7 @@ import type { UserSnapshot } from '../utils/userData';
 import type { BlockPlacement, BlockSpot, MovableBlock } from '../utils/blockPlacement';
 import { isDoneOn, occursOn, withDefaultDate } from '../utils/occurrence';
 import { HABIT_REPEAT } from '../utils/prayerHabits';
-import { patchWithChildren, setDoneWithChildren } from '../utils/taskFamily';
+import { patchWithChildren, setDoneWithChildren, setSkippedWithChildren } from '../utils/taskFamily';
 import { insertTaskAfter } from '../utils/insertAfter';
 import { anchorAfterRemoval, windowIdForTime } from '../utils/planAnchors';
 import { getLive } from '../utils/live';
@@ -99,6 +99,8 @@ interface AppState {
    * статус дела не меняется; у обычного — статус. Подзадачи отмечаются вместе с делом.
    */
   toggleTask: (id: string, day?: string) => void;
+  /** «Не выполнено» в этот день (по умолчанию сегодня) или снять пропуск; подзадачи — вместе с делом */
+  setSkipped: (id: string, skipped: boolean, day?: string) => void;
   /** пункты, прикреплённые к задаче или намазу (ключ — id задачи или намаза) */
   checklists: Record<string, ChecklistItem[]>;
   /** afterId — вставить сразу после этого пункта; возвращает id нового пункта */
@@ -519,6 +521,10 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
     });
   }, []);
 
+  const setSkipped = useCallback((id: string, skipped: boolean, day: string = todayISO()) => {
+    setTasks((prev) => setSkippedWithChildren(prev, id, skipped, day));
+  }, []);
+
   const setTaskStatus = useCallback((id: string, status: Task['status']) => {
     const day = todayISO();
     const stamp = clockStamp();
@@ -640,6 +646,7 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
     restoreTasks,
     reorderTasks,
     toggleTask,
+    setSkipped,
     checklists,
     addChecklistItem,
     toggleChecklistItem,

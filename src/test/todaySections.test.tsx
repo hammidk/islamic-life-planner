@@ -3,7 +3,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { appState, makeTask, renderApp } from './renderApp';
 import { TEST_TODAY } from './setup';
-import { swipe } from './swipe';
+import { swipe, swipeAnd } from './swipe';
 import { normalize } from '../utils/userData';
 import { openForDay } from '../utils/dayClear';
 import type { Section, Task } from '../types';
@@ -85,7 +85,7 @@ describe('разделы на «Сегодня»', () => {
     await swipe('б', 90);
     expect(appState.tasks.find((t) => t.id === 'б')).toMatchObject({ parentId: 'а', sectionId: 'm' });
     expect(rowsIn(block())).toEqual(['а', 'б']);
-    await swipe('б', -90);
+    await swipeAnd('б', 'Вынести');
     expect(appState.tasks.find((t) => t.id === 'б')!.parentId).toBeUndefined();
   });
 

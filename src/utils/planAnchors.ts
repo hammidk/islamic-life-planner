@@ -1,6 +1,6 @@
 import { toMinutes } from './prayer';
 import { compareOrder } from './taskOptions';
-import { isOpenOn, isRepeating } from './occurrence';
+import { isOpenOn, isPending, isRepeating } from './occurrence';
 import { isAnchoredItem, planItemId } from './blockPlacement';
 import { SCHEDULE_DURATION } from './todayPlan';
 import type { PlanWindow } from './todayPlan';
@@ -85,7 +85,7 @@ export function anchoredTasks(tasks: Task[], day: string): Task[] {
     if (!t.after || t.time || t.prayerId || isRepeating(t)) return false;
     if (isOpenOn(t, day)) return true;
     const parent = t.parentId ? byId.get(t.parentId) : undefined;
-    return !t.date && t.status === 'open' && Boolean(parent && isOpenOn(parent, day));
+    return !t.date && isPending(t) && Boolean(parent && isOpenOn(parent, day));
   });
 }
 

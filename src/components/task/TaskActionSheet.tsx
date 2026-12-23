@@ -23,7 +23,7 @@ import type { PrayerId } from '../../data/appData';
 import { useTaskDelete } from '../../hooks/useTaskDelete';
 import { useTaskTree } from '../../hooks/useTaskTree';
 import { useSpheres } from '../../hooks/useSpheres';
-import { isDoneOn } from '../../utils/occurrence';
+import { isDoneOn, isSkippedOn } from '../../utils/occurrence';
 import { formatTaskDate, quickDates } from '../../utils/taskOptions';
 import type { Task } from '../../types';
 
@@ -74,7 +74,7 @@ function ActionRow({
 
 export function TaskActionSheet({ task, onClose, day }: TaskActionSheetProps) {
   const navigate = useNavigate();
-  const { tasks, sections, updateTask, toggleTask } = useApp();
+  const { tasks, sections, updateTask, toggleTask, setSkipped } = useApp();
   const remove = useTaskDelete();
   const { outdentTask, moveTaskUnder } = useTaskTree();
   const [view, setView] = useState<View>('main');
@@ -145,8 +145,9 @@ export function TaskActionSheet({ task, onClose, day }: TaskActionSheetProps) {
         <div className="-mx-3 mt-3">
           <ActionRow
             icon={<CheckCircle2Icon className={iconClass} strokeWidth={1.8} />}
-            label={isDoneOn(t, listDay) ? 'Вернуть в работу' : 'Отметить как завершённое'}
+            label={isDoneOn(t, listDay) || isSkippedOn(t, listDay) ? 'Вернуть в работу' : 'Отметить как завершённое'}
             onClick={() => {
+              if (isSkippedOn(t, listDay)) setSkipped(t.id, false, listDay);else
               toggleTask(t.id, listDay);
               onClose();
             }} />

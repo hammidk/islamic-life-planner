@@ -1,4 +1,4 @@
-import { isDoneOn, isRepeating, toggleDoneDate, withDefaultDate } from './occurrence';
+import { isDoneOn, isRepeating, isSkippedOn, toggleDoneDate, withDefaultDate } from './occurrence';
 import { taskAnchor } from './planAnchors';
 import { toHabit } from './prayerHabits';
 import { collectSubtree } from './taskTree';
@@ -7,10 +7,23 @@ import type { Task } from '../types';
 /** Отметка одного дела: у повторяющегося — день в doneDates, у обычного — статус. Уже отмеченное не меняется */
 function setDone(task: Task, done: boolean, day: string, stamp: string): Task {
   if (isDoneOn(task, day) === done) return task;
+  if (done && isSkippedOn(task, day)) return setDone(setSkipped(task, false, day), true, day, stamp);
   if (isRepeating(task)) return { ...task, doneDates: toggleDoneDate(task.doneDates, day) };
   return done ?
   { ...task, status: 'done', completedAt: stamp, completedOn: day } :
   { ...task, status: 'open', completedAt: undefined, completedOn: undefined };
+}
+
+/** Пропуск одного дела за день; отметка выполнения этого дня при этом снимается */
+function setSkipped(task: Task, skipped: boolean, day: string): Task {
+  if (isSkippedOn(task, day) === skipped) return task;
+  const next = skipped ? { ...setDone(task, false, day, '') } : { ...task };
+  if (skipped) next.skippedDates = isRepeating(task) ? [...(task.skippedDates ?? []), day].sort() : [day];else {
+    const rest = isRepeating(task) ? task.skippedDates?.filter((d) => d !== day) : undefined;
+    if (rest?.length) next.skippedDates = rest;else
+    delete next.skippedDates;
+  }
+  return next;
 }
 
 /** Дело и все его подзадачи, кроме отменённых */
@@ -26,6 +39,12 @@ export function setDoneWithChildren(tasks: Task[], id: string, done: boolean, da
   return tasks.map((t) => ids.has(t.id) ? setDone(t, done, day, stamp) : t);
 }
 
+/** «Не выполнено» для дела и его подзадач за день day; уже выполненные подзадачи остаются выполненными */
+export function setSkippedWithChildren(tasks: Task[], id: string, skipped: boolean, day: string): Task[] {
+  const ids = familyIds(tasks, id);
+  return tasks.map((t) => ids.has(t.id) && (t.id === id || !isDoneOn(t, day)) ? setSkipped(t, skipped, day) : t);
+}
+
 /** Правка самого дела: привязанное к намазу повторяется каждый день, время и повтор требуют даты */
 function patchTask(task: Task, patch: Partial<Omit<Task, 'id'>>, today: string): Task {
   let next = { ...task, ...patch };
@@ -33,6 +52,11 @@ function patchTask(task: Task, patch: Partial<Omit<Task, 'id'>>, today: string):
     // пока дело привязано к намазу, повтор не меняется
     const bound = next.prayerId === task.prayerId;
     next = toHabit({ ...next, repeat: bound ? task.repeat : undefined }, today);
+  }
+  // обычное дело перенесли на другой день или сняли повтор — оно снова в работе
+  if (next.skippedDates && !isRepeating(next) && (next.date !== task.date || isRepeating(task))) {
+    next = { ...next };
+    delete next.skippedDates;
   }
   // время или повтор появились, а даты нет — дело начинается сегодня
   return 'time' in patch || 'repeat' in patch || 'date' in patch || 'prayerId' in patch ? withDefaultDate(next, today) : next;

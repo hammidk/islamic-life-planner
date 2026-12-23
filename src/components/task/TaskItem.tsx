@@ -42,6 +42,8 @@ interface TaskItemProps {
   completing?: boolean;
   onToggle?: (task: Task) => void;
   onMenu: (task: Task) => void;
+  /** «Не выполнено» за день списка; нет — дело уже пропущено */
+  onSkip?: () => void;
   onIndent?: () => void;
   onOutdent?: () => void;
   /** подзадача без родителя в этом списке: «↳ Название родителя» */
@@ -76,7 +78,7 @@ function TodayToggle({ task }: {task: Task;}) {
 }
 
 /** Одна строка дела на всех экранах: жесты, правка на месте, пункты */
-export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onIndent, onOutdent, parentTitle, day, place }: TaskItemProps) {
+export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onSkip, onIndent, onOutdent, parentTitle, day, place }: TaskItemProps) {
   const { checklists, tasks } = useApp();
   const { editingId, startEdit } = useQuickAdd();
   const remove = useTaskDelete();
@@ -97,6 +99,7 @@ export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onInd
         onLongPress={() => onMenu(task)}
         onDelete={() => void remove(task)}
         confirmDelete={hasChildren}
+        onSkip={onSkip}
         onIndent={onIndent}
         onSwipeOutdent={onOutdent}
         variant={look.variant}

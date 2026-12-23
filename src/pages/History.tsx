@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckIcon, ChevronRightIcon } from 'lucide-react';
+import { CheckIcon, ChevronRightIcon, XIcon } from 'lucide-react';
 import { closedOn, dayHistory } from '../utils/dayHistory';
 import { sortHistory } from '../utils/historyOrder';
 import { buildTodayPlan } from '../utils/todayPlan';
-import { countedDays, occursOn } from '../utils/occurrence';
+import { countedDays, isDoneOn, isSkippedOn, occursOn } from '../utils/occurrence';
 import { useLive } from '../contexts/LiveDataContext';
 import { Shell, SubHeader } from '../components/Shell';
 import { useApp } from '../contexts/AppContext';
@@ -61,7 +61,7 @@ export function History() {
     sections
   );
 
-  const todayDone = closedOn(tasks, APP_DATE).length;
+  const todayDone = closedOn(tasks, APP_DATE).filter((t) => isDoneOn(t, APP_DATE)).length;
   const todayTotal = tasks.filter((t) => occursOn(t, APP_DATE)).length;
 
   /** прошедшие дни собираются из реальных отметок: дела, намазы, дневник */
@@ -104,8 +104,11 @@ export function History() {
     onClick={() => navigate(`/task/${t.id}`)}
     className={`flex w-full items-center gap-3 py-3 pr-4 text-left transition-colors duration-150 ease-out hover:bg-canvas/60 ${['pl-4', 'pl-11', 'pl-[72px]'][level]}`}>
 
-      <CheckIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={2.4} aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate text-[15px] text-ink-soft">{t.title}</span>
+      {isSkippedOn(t, APP_DATE) ?
+    <XIcon className="h-4 w-4 shrink-0 text-muted" strokeWidth={2.4} aria-hidden="true" /> :
+    <CheckIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={2.4} aria-hidden="true" />}
+      <span className={`min-w-0 flex-1 truncate text-[15px] ${isSkippedOn(t, APP_DATE) ? 'text-muted' : 'text-ink-soft'}`}>{t.title}</span>
+      {isSkippedOn(t, APP_DATE) ? <span className="shrink-0 text-[12.5px] text-muted">не выполнено</span> : null}
       {t.completedAt ?
     <span className="shrink-0 text-[12.5px] tabular-nums text-muted">{t.completedAt}</span> :
     null}

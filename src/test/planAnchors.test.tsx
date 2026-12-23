@@ -235,12 +235,12 @@ describe('на экране «Сегодня»', () => {
   });
 
   it('вложить дело под намазом в соседнее и вынести — остаётся на месте', async () => {
-    const { swipe } = await import('./swipe');
+    const { swipe, swipeAnd } = await import('./swipe');
     renderApp('/today', { tasks: ['а', 'б', 'в'].map((t) => on(t, { after: 'prayer:asr' })) });
     await swipe('б', 90);
     expect(appState.tasks.find((t) => t.id === 'б')!.parentId).toBe('а');
     expect(below('asr')).toEqual(['а', 'б', 'в']);
-    await swipe('б', -90);
+    await swipeAnd('б', 'Вынести');
     expect(appState.tasks.find((t) => t.id === 'б')!.parentId).toBeUndefined();
     expect(below('asr')).toEqual(['а', 'б', 'в']);
   });

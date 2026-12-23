@@ -3,7 +3,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { appState, makeTask, renderApp } from './renderApp';
 import { TEST_TODAY } from './setup';
-import { swipe } from './swipe';
+import { swipeAnd } from './swipe';
 import {
   buildTaskTree,
   canIndent,
@@ -137,7 +137,7 @@ describe('подзадачи на экранах', () => {
     const sub = makeTask('Купить краску', { sphere: 'rizq', parentId: parent.id, order: 3 });
     renderApp('/sphere/rizq', { tasks: [parent, next, sub] });
 
-    await swipe('Купить краску', -90);
+    await swipeAnd('Купить краску', 'Вынести');
     const moved = appState.tasks.find((x) => x.id === sub.id)!;
     expect(moved.parentId).toBeUndefined();
     expect(moved.order).toBeGreaterThan(1);
