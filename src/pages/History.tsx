@@ -1,7 +1,9 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckIcon, ChevronRightIcon } from 'lucide-react';
-import { countedDays, isDoneOn, occursOn } from '../utils/occurrence';
+import { closedOn } from '../utils/dayHistory';
+import { buildTaskTree } from '../utils/taskTree';
+import { countedDays, occursOn } from '../utils/occurrence';
 import { useLive } from '../contexts/LiveDataContext';
 import { Shell, SubHeader } from '../components/Shell';
 import { useApp } from '../contexts/AppContext';
@@ -31,9 +33,12 @@ export function History() {
   const { todayISO: APP_DATE, prayers, tahajjud } = useLive();
   const allPrayers = [{ id: 'tahajjud', name: 'Тахаджуд', time: tahajjud.start }, ...prayers];
 
-  const doneToday = tasks.
-  filter((t) => occursOn(t, APP_DATE) && isDoneOn(t, APP_DATE)).
-  sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''));
+  const doneToday = closedOn(tasks, APP_DATE).sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''));
+  /** подзадачи стоят под своим делом, а не отдельными строками */
+  const doneRows = buildTaskTree(doneToday, tasks).flatMap((n) => [
+  { task: n.task, sub: false },
+  ...n.children.map((task) => ({ task, sub: true }))]
+  );
   const prayersToday = allPrayers.filter((p) => prayersDone[p.id]);
 
   const todayDone = doneToday.length;
@@ -92,12 +97,12 @@ export function History() {
                 <span className="shrink-0 text-[12.5px] tabular-nums text-muted">{p.time}</span>
               </div>
           )}
-            {doneToday.map((t) =>
+            {doneRows.map(({ task: t, sub }) =>
           <button
             key={t.id}
             type="button"
             onClick={() => navigate(`/task/${t.id}`)}
-            className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 ease-out hover:bg-canvas/60">
+            className={`flex w-full items-center gap-3 py-3 pr-4 text-left transition-colors duration-150 ease-out hover:bg-canvas/60 ${sub ? 'pl-11' : 'pl-4'}`}>
             
                 <CheckIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={2.4} aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-[15px] text-ink-soft">{t.title}</span>

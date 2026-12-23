@@ -88,7 +88,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
     parentTitle={extra.parentTitle}
     day={listDay}
     place={placeOf(extra.level, task.id)}
-    completing={completing.includes(task.id)}
+    completing={completing.includes(task.id) || Boolean(task.parentId && completing.includes(task.parentId))}
     onToggle={handleToggle}
     onMenu={setMenuTask}
     onIndent={extra.onIndent}

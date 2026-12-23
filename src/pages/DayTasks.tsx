@@ -22,7 +22,8 @@ import { applyPlacement, flattenPlan, planItemId, shiftPlacement } from '../util
 import { anchoredTasks, applyAnchors, orderWithAnchors, prayerAnchor } from '../utils/planAnchors';
 import { compareOrder } from '../utils/taskOptions';
 import { isDayClear, openForDay } from '../utils/dayClear';
-import { isDoneOn, isOpenOn, isRepeating, occursOn } from '../utils/occurrence';
+import { closedOn } from '../utils/dayHistory';
+import { isOpenOn, isRepeating, occursOn } from '../utils/occurrence';
 import type { Task } from '../types';
 
 const byTime = (a: Task, b: Task) =>
@@ -233,17 +234,8 @@ function TodayView({ date }: {date: string;}) {
   /** дела разделов «Сегодня» живут только в своём разделе (дело со временем занимает время, как и раньше) */
   const sectionIds = new Set(todaySections(sections).map((s) => s.id));
   const outside = tasks.filter((t) => !t.sectionId || !sectionIds.has(t.sectionId));
-  /**
-   * История: выполненные сегодня — у повторов выполненное вхождение дня,
-   * у обычных — completedOn (в старых данных без него — дела на сегодня)
-   */
-  const done = tasks.
-  filter((t) =>
-  isRepeating(t) ?
-  t.status !== 'cancelled' && isDoneOn(t, date) :
-  t.status === 'done' && (t.completedOn ? t.completedOn === date : occursOn(t, date))
-  ).
-  sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? ''));
+  /** «История»: выполненное сегодня вместе с подзадачами */
+  const done = closedOn(tasks, date).sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? ''));
 
   const rawPlan = buildTodayPlan({
     prayers,

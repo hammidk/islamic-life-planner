@@ -194,11 +194,10 @@ export function TaskActionSheet({ task, onClose, day }: TaskActionSheetProps) {
 
   };
 
-  /** привязка к блоку намаза; подзадачи переезжают вместе с задачей */
+  /** привязка к блоку намаза; подзадачи переезжают вместе с задачей (updateTask) */
   const bindPrayer = (t: Task, prayerId: PrayerId | undefined) => {
     // задача блока показывается по дате — без даты она начинается сегодня
     updateTask(t.id, prayerId ? { prayerId, date: t.date ?? todayISO } : { prayerId: undefined });
-    tasks.filter((c) => c.parentId === t.id).forEach((c) => updateTask(c.id, { prayerId }));
     onClose();
   };
 
@@ -258,10 +257,6 @@ export function TaskActionSheet({ task, onClose, day }: TaskActionSheetProps) {
         const own = sections.filter((sec) => sec.sphere === s.id);
         const move = (sectionId?: string) => {
           updateTask(t.id, { sphere: s.id, sectionId, parentId: undefined });
-          // подзадачи переезжают вместе с задачей
-          tasks.
-          filter((c) => c.parentId === t.id).
-          forEach((c) => updateTask(c.id, { sphere: s.id }));
           onClose();
         };
         return (
