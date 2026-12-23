@@ -36,7 +36,10 @@ new Set(collectSubtree(tasks, id).filter((t) => t.id === id || t.status !== 'can
  */
 export function setDoneWithChildren(tasks: Task[], id: string, done: boolean, day: string, stamp: string): Task[] {
   const ids = familyIds(tasks, id);
-  return tasks.map((t) => ids.has(t.id) ? setDone(t, done, day, stamp) : t);
+  const target = tasks.find((t) => t.id === id);
+  // подзадачу пометили «Не выполнено» отдельно — отметка дела не делает её выполненной
+  const keepsSkip = (t: Task) => t.id !== id && isSkippedOn(t, day) && Boolean(target && !isSkippedOn(target, day));
+  return tasks.map((t) => ids.has(t.id) && !keepsSkip(t) ? setDone(t, done, day, stamp) : t);
 }
 
 /** «Не выполнено» для дела и его подзадач за день day; уже выполненные подзадачи остаются выполненными */

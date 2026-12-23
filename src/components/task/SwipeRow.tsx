@@ -122,10 +122,11 @@ export function SwipeRow({
         {action('Удалить', Trash2Icon, 'bg-[#D93B30]', onDelete, !onSwipeOutdent)}
       </motion.div>
 
+      {/* слой лежит поверх кнопок: прозрачный, он не должен забирать их нажатия */}
       {onIndent ?
       <motion.div
         style={{ opacity: indentOpacity }}
-        className={`absolute inset-0 flex items-center justify-start pl-5 text-white ${variant === 'prayer' ? 'bg-white/25' : 'bg-primary'}`}
+        className={`pointer-events-none absolute inset-0 flex items-center justify-start pl-5 text-white ${variant === 'prayer' ? 'bg-white/25' : 'bg-primary'}`}
         aria-hidden="true">
 
           <span className="flex items-center gap-1.5 text-[13px] font-medium">

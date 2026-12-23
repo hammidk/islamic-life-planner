@@ -47,6 +47,15 @@ describe('кнопки свайпа', () => {
     expect(appState.tasks.map((t) => t.title)).toEqual(['Дело']);
   });
 
+  it('слой «Подзадача» лежит поверх кнопок и не забирает их нажатия', async () => {
+    renderApp('/sphere/rizq', { tasks: pair() });
+    await swipe('Другое', -90);
+    // jsdom не считает наложение, поэтому проверяем сам признак
+    const layers = Array.from(swipeButtons('Другое')[0].parentElement!.parentElement!.children).slice(1, -1);
+    expect(layers.length).toBeGreaterThan(0);
+    layers.forEach((l) => expect(l.className).toContain('pointer-events-none'));
+  });
+
   it('блок намаза: та же кнопка в цвет блока; у пунктов чек-листа её нет', async () => {
     const user = userEvent.setup();
     const habit = makeTask('Азкары', { prayerId: 'asr', date: TEST_TODAY, repeat: DAILY });
@@ -168,6 +177,13 @@ describe('правила пропуска', () => {
     expect(of(done, 'дело')).toMatchObject({ doneDates: [TEST_TODAY] });
     expect(of(done, 'дело')).not.toHaveProperty('skippedDates');
     expect(of(done, 'открыто')).toMatchObject({ status: 'done' });
+  });
+
+  it('подзадачу пропустили отдельно — отметка дела не делает её выполненной', () => {
+    const list = [on('дело', { date: TEST_TODAY }), on('пропущено', { parentId: 'дело', skippedDates: [TEST_TODAY] }), on('открыто', { parentId: 'дело' })];
+    const done = setDoneWithChildren(list, 'дело', true, TEST_TODAY, '12:00');
+    expect(done.map((t) => t.status)).toEqual(['done', 'open', 'done']);
+    expect(of(done, 'пропущено').skippedDates).toEqual([TEST_TODAY]);
   });
 
   it('обычное дело перенесли на другой день — снова в работе', () => {
