@@ -4,7 +4,7 @@ import { TaskComposer } from './TaskComposer';
 import type { ComposerFields, ComposerPatch } from './TaskComposer';
 import { useApp } from '../../contexts/AppContext';
 import { useQuickAdd } from '../../contexts/QuickAddContext';
-import { isRepeating } from '../../utils/occurrence';
+import { isDoneOn, isRepeating } from '../../utils/occurrence';
 import { useLive } from '../../contexts/LiveDataContext';
 import { useOutsideTap } from '../../hooks/useOutsideTap';
 import { periodForTime } from '../../utils/prayer';
@@ -134,7 +134,8 @@ export function InlineEdit({ task, place }: {task: Task; /** нет — Enter т
           stopEdit();
           navigate(`/task/${task.id}`);
         }}
-        done={task.status === 'done'}
+        done={isDoneOn(task, place?.day ?? todayISO)}
+        repeatLocked={Boolean(task.prayerId)}
         placeholder="Название" />
       
     </div>);

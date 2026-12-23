@@ -21,6 +21,7 @@ import { isPrayerId } from '../data/appData';
 /** сколько дней хранить отметки «Завершения дня» */
 const DAY_END_KEEP_DAYS = 60;
 import { migratePrayerItems } from './prayerMigration';
+import { normalizePrayerHabits } from './prayerHabits';
 
 /** Всё, что принадлежит пользователю и сохраняется в облаке */
 export interface UserSnapshot {
@@ -147,10 +148,10 @@ function normalizeSection(section: Section): Section {
 }
 
 /** Защищает приложение от повреждённых или неполных данных */
-/** Чтение данных: нормализация и однократная миграция пунктов намазов в задачи */
+/** Чтение данных: нормализация, однократная миграция пунктов намазов в задачи, дела намазов — ежедневные */
 export function normalize(raw: unknown): UserSnapshot | null {
   const snap = normalizeRaw(raw);
-  return snap ? migratePrayerItems(snap, todayISO()) : null;
+  return snap ? normalizePrayerHabits(migratePrayerItems(snap, todayISO()), todayISO()) : null;
 }
 
 function normalizeRaw(raw: unknown): UserSnapshot | null {

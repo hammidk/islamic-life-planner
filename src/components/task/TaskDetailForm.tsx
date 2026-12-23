@@ -14,6 +14,7 @@ import { SheetOption } from './SheetOption';
 import { BottomSheet } from '../BottomSheet';
 import { SphereIcon } from '../SphereIcon';
 import { useApp } from '../../contexts/AppContext';
+import { HABIT_REPEAT } from '../../utils/prayerHabits';
 import { useSpheres } from '../../hooks/useSpheres';
 import { formatReminder, formatRepeat, formatTaskDate } from '../../utils/taskOptions';
 import type { Reminder, RepeatRule, SphereId } from '../../types';
@@ -29,6 +30,8 @@ export interface DetailFields {
   duration: string;
   reminder?: Reminder;
   repeat?: RepeatRule;
+  /** дело привязано к намазу — повтор каждый день, менять нельзя */
+  repeatLocked?: boolean;
   sphere: SphereId;
   urgent?: boolean;
   /** '' — без раздела */
@@ -152,7 +155,7 @@ export function TaskDetailForm({ fields, onChange, checklist, checklistCount }: 
         <Row
           icon={<Repeat2Icon className={iconClass} strokeWidth={1.8} />}
           label="Повтор"
-          value={formatRepeat(fields.repeat)}
+          value={formatRepeat(fields.repeatLocked && !fields.repeat ? HABIT_REPEAT : fields.repeat)}
           onClick={() => setSheet('repeat')} />
         
       </div>

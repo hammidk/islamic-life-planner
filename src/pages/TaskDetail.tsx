@@ -5,6 +5,8 @@ import { Shell, SubHeader } from '../components/Shell';
 import { Checklist } from '../components/Checklist';
 import { TaskDetailForm } from '../components/task/TaskDetailForm';
 import { useApp } from '../contexts/AppContext';
+import { useLive } from '../contexts/LiveDataContext';
+import { isDoneOn } from '../utils/occurrence';
 import { useBack } from '../hooks/useBack';
 import { periodForTime } from '../utils/prayer';
 import type { Task } from '../types';
@@ -12,6 +14,7 @@ import type { Task } from '../types';
 export function TaskDetail() {
   const { id } = useParams();
   const back = useBack();
+  const { todayISO } = useLive();
   const { tasks, goals, checklists, toggleTask, setTaskStatus, updateTask, getSphere } = useApp();
 
   const task = tasks.find((t) => t.id === id);
@@ -27,7 +30,7 @@ export function TaskDetail() {
 
   const parent =
   goals.find((g) => g.id === task.parentId) ?? tasks.find((t) => t.id === task.parentId);
-  const done = task.status === 'done';
+  const done = isDoneOn(task, todayISO);
   const checklistCount = (checklists[task.id] ?? []).length;
 
   return (
@@ -77,6 +80,7 @@ export function TaskDetail() {
           duration: task.duration ? String(task.duration) : '',
           reminder: task.reminder,
           repeat: task.repeat,
+          repeatLocked: Boolean(task.prayerId),
           urgent: task.urgent,
           sphere: task.sphere,
           sectionId: task.sectionId ?? '',

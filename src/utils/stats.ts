@@ -9,6 +9,7 @@ import {
   startOfWeek } from
 'date-fns';
 import { DEFAULT_DURATION } from './prayer';
+import { countedDays } from './occurrence';
 import { weekdayShort } from './taskOptions';
 import type { SphereId, Task } from '../types';
 
@@ -73,7 +74,10 @@ today: string,
 sphereOf: (id: string) => string = (id) => id)
 : TaskStatsSummary {
   const { from, to, buckets } = rangeBounds(range, today);
-  const inRange = tasks.filter((t) => t.date && t.date >= from && t.date <= to);
+  // повторяющееся дело считается по отмеченным дням, а не один раз
+  const inRange = tasks.
+  flatMap((t) => countedDays(t).map((d) => ({ ...t, date: d.date, status: d.done ? 'done' as const : t.status === 'done' ? 'open' as const : t.status }))).
+  filter((t) => t.date >= from && t.date <= to);
   const notCancelled = inRange.filter((t) => t.status !== 'cancelled');
   const done = inRange.filter((t) => t.status === 'done');
 
@@ -94,7 +98,7 @@ sphereOf: (id: string) => string = (id) => id)
     sort((a, b) => b.minutes - a.minutes),
     buckets: buckets.map((b) => ({
       label: b.label,
-      value: done.filter((t) => t.date as string >= b.from && t.date as string <= b.to).length
+      value: done.filter((t) => t.date >= b.from && t.date <= b.to).length
     })),
     hasData: inRange.length > 0
   };

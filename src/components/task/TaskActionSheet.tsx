@@ -23,6 +23,7 @@ import type { PrayerId } from '../../data/appData';
 import { useTaskDelete } from '../../hooks/useTaskDelete';
 import { useTaskTree } from '../../hooks/useTaskTree';
 import { useSpheres } from '../../hooks/useSpheres';
+import { isDoneOn } from '../../utils/occurrence';
 import { formatTaskDate, quickDates } from '../../utils/taskOptions';
 import type { Task } from '../../types';
 
@@ -31,6 +32,8 @@ type View = 'main' | 'date' | 'move' | 'parent' | 'prayer';
 interface TaskActionSheetProps {
   task: Task | null;
   onClose: () => void;
+  /** день списка: отметка относится к нему (по умолчанию сегодня) */
+  day?: string;
 }
 
 const titles: Record<Exclude<View, 'main'>, string> = {
@@ -69,7 +72,7 @@ function ActionRow({
 
 }
 
-export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
+export function TaskActionSheet({ task, onClose, day }: TaskActionSheetProps) {
   const navigate = useNavigate();
   const { tasks, sections, updateTask, toggleTask } = useApp();
   const remove = useTaskDelete();
@@ -77,6 +80,7 @@ export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
   const [view, setView] = useState<View>('main');
   const { spheres, getSphere } = useSpheres();
   const { todayISO } = useLive();
+  const listDay = day ?? todayISO;
 
   useEffect(() => {
     if (task) setView('main');
@@ -141,9 +145,9 @@ export function TaskActionSheet({ task, onClose }: TaskActionSheetProps) {
         <div className="-mx-3 mt-3">
           <ActionRow
             icon={<CheckCircle2Icon className={iconClass} strokeWidth={1.8} />}
-            label={t.status === 'done' ? 'Вернуть в работу' : 'Отметить как завершённое'}
+            label={isDoneOn(t, listDay) ? 'Вернуть в работу' : 'Отметить как завершённое'}
             onClick={() => {
-              toggleTask(t.id);
+              toggleTask(t.id, listDay);
               onClose();
             }} />
           

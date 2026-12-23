@@ -50,6 +50,7 @@ export function InlineCreate({ slot = 'page', variant = 'default' }: {
       
       <TaskComposer
         inputRef={inputRef}
+        repeatLocked={Boolean(draft.prayerId)}
         value={{
           title: draft.title,
           description: draft.description,

@@ -2,12 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { MinusIcon, PlusIcon } from 'lucide-react';
 import { BottomSheet } from '../BottomSheet';
 import { SheetOption } from './SheetOption';
-import { weekdayShort } from '../../utils/taskOptions';
+import { formatRepeat, weekdayShort } from '../../utils/taskOptions';
+import { isRepeating } from '../../utils/occurrence';
+import { HABIT_REPEAT } from '../../utils/prayerHabits';
 import type { RepeatRule } from '../../types';
 
 interface RepeatSheetProps {
   open: boolean;
   value?: RepeatRule;
+  /** дело привязано к намазу: повтор только показывается */
+  locked?: boolean;
   onSelect: (rule: RepeatRule) => void;
   onClose: () => void;
 }
@@ -18,7 +22,7 @@ rule.kind === 'daily' ||
 rule.kind === 'monthly' ||
 rule.kind === 'weeks' && rule.every === 1;
 
-export function RepeatSheet({ open, value, onSelect, onClose }: RepeatSheetProps) {
+export function RepeatSheet({ open, value, locked = false, onSelect, onClose }: RepeatSheetProps) {
   const current: RepeatRule = value ?? { kind: 'none' };
   const [advanced, setAdvanced] = useState(false);
   const [mode, setMode] = useState<'weekdays' | 'weeks'>('weekdays');
@@ -38,6 +42,17 @@ export function RepeatSheet({ open, value, onSelect, onClose }: RepeatSheetProps
     onSelect(rule);
     onClose();
   };
+
+  if (locked) {
+    return (
+      <BottomSheet open={open} title="Повтор" onClose={onClose}>
+        <div className="-mx-3">
+          <SheetOption label={formatRepeat(isRepeating({ repeat: value }) ? value : HABIT_REPEAT)} selected onClick={onClose} />
+        </div>
+        <p className="mt-2 px-1 text-[12.5px] text-muted">Дело привязано к намазу и повторяется само.</p>
+      </BottomSheet>);
+
+  }
 
   return (
     <BottomSheet open={open} title="Повтор" onClose={onClose}>

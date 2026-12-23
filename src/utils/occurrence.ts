@@ -102,3 +102,14 @@ export function pruneDoneDates(raw: unknown, today: string): string[] | undefine
   const kept = [...new Set(raw.filter((d): d is string => typeof d === 'string' && parse(d) !== null && d >= oldest))].sort();
   return kept.length > 0 ? kept : undefined;
 }
+
+/**
+ * Вхождения дела для статистики прошедших дней: обычное — одно, в свою дату; повторяющееся —
+ * каждый отмеченный день и дата начала (как и раньше, даже если она не отмечена).
+ */
+export function countedDays(task: Task): {date: string;done: boolean;}[] {
+  if (!isRepeating(task)) return task.date ? [{ date: task.date, done: task.status === 'done' }] : [];
+  const done = task.doneDates ?? [];
+  const days = done.map((date) => ({ date, done: true }));
+  return task.date && !done.includes(task.date) ? [{ date: task.date, done: false }, ...days] : days;
+}

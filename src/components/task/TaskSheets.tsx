@@ -17,6 +17,8 @@ export interface ScheduleFields {
   repeat?: RepeatRule;
   sphere: SphereId;
   urgent?: boolean;
+  /** дело привязано к намазу — повтор каждый день, менять нельзя */
+  repeatLocked?: boolean;
 }
 
 export type SchedulePatch = Partial<{
@@ -44,6 +46,7 @@ export function TaskSheets({ open, fields, onChange, onClose }: TaskSheetsProps)
     <>
       <DateTimeScreen
         open={open === 'datetime'}
+        repeatLocked={fields.repeatLocked}
         value={{
           date: fields.date,
           time: fields.time,
@@ -78,6 +81,7 @@ export function TaskSheets({ open, fields, onChange, onClose }: TaskSheetsProps)
       
       <RepeatSheet
         open={open === 'repeat'}
+        locked={fields.repeatLocked}
         value={fields.repeat}
         onSelect={(repeat) => onChange({ repeat })}
         onClose={onClose} />

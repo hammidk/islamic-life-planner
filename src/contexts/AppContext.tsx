@@ -23,6 +23,7 @@ import { saveUserData } from '../utils/userData';
 import type { UserSnapshot } from '../utils/userData';
 import type { BlockPlacement, BlockSpot, MovableBlock } from '../utils/blockPlacement';
 import { isRepeating, occursOn, toggleDoneDate, withDefaultDate } from '../utils/occurrence';
+import { HABIT_REPEAT, toHabit } from '../utils/prayerHabits';
 import { insertTaskAfter } from '../utils/insertAfter';
 import { anchorAfterRemoval, windowIdForTime } from '../utils/planAnchors';
 import { getLive } from '../utils/live';
@@ -365,14 +366,19 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
       prev;
       const sphere = task.sphere ?? 'other';
       const period = periodForTime(task.time, task.period ?? fallbackPeriodRef.current);
+      // подзадача привычки — в том же блоке; всё, что привязано к намазу, повторяется каждый день
+      const prayerId = task.prayerId ?? (task.parentId ? prev.find((t) => t.id === task.parentId)?.prayerId : undefined);
+      const repeat = prayerId ? HABIT_REPEAT : task.repeat;
       const created: Task = {
         order: Date.now(),
         ...task,
         sphere,
         period,
+        prayerId,
+        repeat,
         sectionId: task.sectionId || undefined,
         // время или повтор без выбранной даты — дело начинается сегодня
-        date: withDefaultDate({ date: task.date || undefined, time: task.time, repeat: task.repeat }, todayISO()).date,
+        date: withDefaultDate({ date: task.date || undefined, time: task.time, repeat }, todayISO()).date,
         parallelGroup: group,
         id,
         status: 'open'
@@ -387,9 +393,14 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
     setTasks((prev) =>
     prev.map((t) => {
       if (t.id !== id) return t;
-      const next = { ...t, ...patch };
+      let next = { ...t, ...patch };
+      if (next.prayerId) {
+        // дело намаза повторяется каждый день; пока оно привязано, повтор не меняется
+        const bound = next.prayerId === t.prayerId;
+        next = toHabit({ ...next, repeat: bound ? t.repeat : undefined }, todayISO());
+      }
       // время или повтор появились, а даты нет — дело начинается сегодня
-      return 'time' in patch || 'repeat' in patch || 'date' in patch ? withDefaultDate(next, todayISO()) : next;
+      return 'time' in patch || 'repeat' in patch || 'date' in patch || 'prayerId' in patch ? withDefaultDate(next, todayISO()) : next;
     })
     );
   }, []);

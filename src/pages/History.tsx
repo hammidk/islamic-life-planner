@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckIcon, ChevronRightIcon } from 'lucide-react';
-import { isDoneOn, occursOn } from '../utils/occurrence';
+import { countedDays, isDoneOn, occursOn } from '../utils/occurrence';
 import { useLive } from '../contexts/LiveDataContext';
 import { Shell, SubHeader } from '../components/Shell';
 import { useApp } from '../contexts/AppContext';
@@ -52,10 +52,13 @@ export function History() {
     };
 
     tasks.forEach((t) => {
-      if (!t.date || t.date >= APP_DATE || t.status === 'cancelled') return;
-      const entry = day(t.date);
-      entry.total += 1;
-      if (t.status === 'done') entry.done += 1;
+      if (t.status === 'cancelled') return;
+      countedDays(t).forEach((d) => {
+        if (d.date >= APP_DATE) return;
+        const entry = day(d.date);
+        entry.total += 1;
+        if (d.done) entry.done += 1;
+      });
     });
     Object.entries(prayersByDate).forEach(([date, marks]) => {
       if (date >= APP_DATE) return;

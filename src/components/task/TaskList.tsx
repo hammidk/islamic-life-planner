@@ -169,7 +169,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
         }
         renderItem={(n, drag) => renderNode(n, nodes.indexOf(n), drag)} />
 
-      <TaskActionSheet task={menuTask} onClose={() => setMenuTask(null)} />
+      <TaskActionSheet task={menuTask} day={listDay} onClose={() => setMenuTask(null)} />
     </>);
 
 }
