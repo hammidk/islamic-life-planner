@@ -19,7 +19,7 @@ filter((id) => !id.startsWith('free:'));
 const morning = (afterId: string | null = null, patch: Partial<Section> = {}): Section => ({
   id: 'm', sphere: 'other', title: 'Утренние', today: { afterId }, ...patch
 });
-const inM = (title: string, patch: Partial<Task> = {}) => makeTask(title, { id: title, sectionId: 'm', ...patch });
+const inM = (title: string, patch: Partial<Task> = {}) => makeTask(title, { id: title, todaySectionId: 'm', ...patch });
 const block = (title = 'Утренние') => screen.getByRole('region', { name: title });
 const rowsIn = (el: HTMLElement) =>
 Array.from(el.querySelectorAll<HTMLElement>('[data-row-id], input[aria-label="Название"]')).map((x) =>
@@ -63,7 +63,7 @@ describe('разделы на «Сегодня»', () => {
     expect(screen.getByRole('textbox', { name: 'Название раздела' }).className).toContain('text-[16px]');
   });
 
-  it('дела: строка «Дело в…» и цепочка Enter; повтор «каждый день» по умолчанию', async () => {
+  it('дела: строка «Дело в…» и цепочка Enter; сфера «Прочее», без повтора и даты', async () => {
     const user = userEvent.setup();
     renderApp('/today', { sections: [morning()] });
     await user.click(screen.getByRole('textbox', { name: 'Дело в «Утренние»' }));
@@ -74,7 +74,7 @@ describe('разделы на «Сегодня»', () => {
     expect(rowsIn(block())).toEqual(['Вода', 'Душ', 'Чай', '[ ]', 'Зарядка']);
     expect(appState.tasks).toHaveLength(4);
     appState.tasks.forEach((t) =>
-    expect(t).toMatchObject({ sectionId: 'm', sphere: 'other', date: TEST_TODAY, repeat: { kind: 'daily' } })
+    expect([t.todaySectionId, t.sphere, t.sectionId, t.date, t.repeat]).toEqual(['m', 'other', undefined, undefined, undefined])
     );
     // в «Прочем» их нет
     expect(rowsIn(document.querySelector('[data-plan-id="list:other"]')!)).toEqual([]);
@@ -83,7 +83,7 @@ describe('разделы на «Сегодня»', () => {
   it('подзадача свайпом вправо и обратно внутри раздела', async () => {
     renderApp('/today', { sections: [morning()], tasks: [inM('а'), inM('б')] });
     await swipe('б', 90);
-    expect(appState.tasks.find((t) => t.id === 'б')).toMatchObject({ parentId: 'а', sectionId: 'm' });
+    expect(appState.tasks.find((t) => t.id === 'б')).toMatchObject({ parentId: 'а', todaySectionId: 'm' });
     expect(rowsIn(block())).toEqual(['а', 'б']);
     await swipeAnd('б', 'Вынести');
     expect(appState.tasks.find((t) => t.id === 'б')!.parentId).toBeUndefined();
@@ -116,7 +116,7 @@ describe('разделы на «Сегодня»', () => {
     expect(screen.queryByRole('textbox', { name: 'Дело в «Утренние»' })).toBeNull();
   });
 
-  it('переименовать; удалить — дела остаются в «Прочем»', async () => {
+  it('переименовать; удалить — дела остаются в расписании', async () => {
     const user = userEvent.setup();
     renderApp('/today', { sections: [morning()], tasks: [inM('Вода', { date: TEST_TODAY, repeat: { kind: 'daily' } })] });
     await menu(user, 'Переименовать');
@@ -130,8 +130,8 @@ describe('разделы на «Сегодня»', () => {
     await user.click(screen.getByRole('menuitemradio', { name: 'Удалить раздел' }));
     await user.click(within(screen.getByRole('dialog', { name: /Удалить раздел/ })).getByRole('button', { name: 'Удалить' }));
     expect(appState.sections).toHaveLength(0);
-    expect(appState.tasks[0].sectionId).toBeUndefined();
-    expect(rowsIn(document.querySelector('[data-plan-id="list:other"]')!)).toEqual(['Вода']);
+    expect(appState.tasks[0].todaySectionId).toBeUndefined();
+    expect(screen.getByLabelText('Вода').closest('[data-plan-id]')).toBeNull();
   });
 
   it('весь день выполнен — раздел скрыт; открытое дело раздела на другую дату — не выполнен', () => {
@@ -149,7 +149,7 @@ describe('разделы на «Сегодня»', () => {
   });
 
   it('обычный раздел «Прочего» (без today) на «Сегодня» не появляется', () => {
-    renderApp('/today', { sections: [{ id: 'm', sphere: 'other', title: 'Утренние' }], tasks: [inM('Вода')] });
+    renderApp('/today', { sections: [{ id: 'm', sphere: 'other', title: 'Утренние' }], tasks: [inM('Вода', { todaySectionId: undefined, sectionId: 'm', todayBlock: 'other' })] });
     expect(screen.queryByRole('region', { name: 'Утренние' })).toBeNull();
     expect(screen.getByLabelText('Вода').closest('[data-plan-id="list:other"]')).not.toBeNull();
   });

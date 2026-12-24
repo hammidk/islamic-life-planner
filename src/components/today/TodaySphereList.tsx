@@ -1,15 +1,18 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDraggable } from '@dnd-kit/core';
-import { ChevronDownIcon, MoreHorizontalIcon } from 'lucide-react';
+import { ChevronDownIcon, MoreHorizontalIcon, PlusIcon } from 'lucide-react';
 import { PopoverMenu } from '../ui/PopoverMenu';
 import { clickSuppressed } from '../../utils/dragState';
+import { InlineCreate } from '../task/InlineCreate';
+import { useQuickAdd } from '../../contexts/QuickAddContext';
 import { DayTaskList } from '../DayTaskList';
 import { SphereIcon } from '../SphereIcon';
-import { blockDragId } from './BlockDragLayer';
+import { blockDragId, useDayDrag } from './BlockDragLayer';
 import { useApp } from '../../contexts/AppContext';
 import { useSpheres } from '../../hooks/useSpheres';
 import { fromMinutes } from '../../utils/prayer';
+import { sphereSections } from '../../utils/sectionPlacement';
 import { usePersistentFlag } from '../../utils/localPrefs';
 import type { Task } from '../../types';
 
@@ -18,7 +21,7 @@ export const RIZQ_SLOT_SURFACE = 'bg-[#E5E5EB]';
 
 interface TodaySphereListProps {
   sphereId: 'rizq' | 'other';
-  /** открытые дела без времени на сегодня или без даты */
+  /** закреплённые в блоке открытые дела */
   tasks: Task[];
   /** «Удел» со временем в расписании — стоит на своём месте, без ручки */
   slot?: {start: number;end: number;};
@@ -71,7 +74,7 @@ function NestedSection({
       </div>
       {!collapsed && tasks.length > 0 ?
       <div className="pl-[22px]">
-          <DayTaskList tasks={tasks} divider="divide-line" surface={surface} showDate={false} hideDone />
+          <DayTaskList tasks={tasks} divider="divide-line" surface={surface} showDate={false} hideDone free />
         </div> :
       null}
     </div>);
@@ -100,14 +103,19 @@ export function TodaySphereList({
   const menuRef = useRef<HTMLButtonElement>(null);
   const { getSphere } = useSpheres();
   const sphere = getSphere(sphereId);
+  const { openInline, mode, inlineSlot } = useQuickAdd();
+  const createSlot = `block:${sphereId}`;
+  const creating = mode === 'inline' && inlineSlot === createSlot;
   const surface = slot ? RIZQ_SLOT_SURFACE : 'bg-canvas';
   const draggable = movable && !slot;
+  /** дело подержали над блоком — он его примет */
+  const armed = useDayDrag().armed === `list:${sphereId}`;
   const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({
     id: blockDragId(`list:${sphereId}`),
     disabled: !draggable
   });
 
-  const ownSections = sphereId === 'rizq' ? sections.filter((s) => s.sphere === 'rizq') : [];
+  const ownSections = sphereId === 'rizq' ? sphereSections(sections, 'rizq') : [];
   const sectionIds = new Set(ownSections.map((s) => s.id));
   const unsectioned = tasks.filter((t) => !t.sectionId || !sectionIds.has(t.sectionId));
 
@@ -121,9 +129,12 @@ export function TodaySphereList({
     <div
       ref={setNodeRef}
       data-plan-id={`list:${sphereId}`}
+      data-armed={armed || undefined}
       className={`relative transition-opacity duration-150 ${slot ? `-mx-5 px-5 ${RIZQ_SLOT_SURFACE}` : 'bg-canvas'} ${
       isDragging ? 'opacity-40' : ''}`
       }>
+      {/* рамка поверх строк: у них свой непрозрачный фон */}
+      {armed ? <span aria-hidden="true" className="pointer-events-none absolute -inset-x-1.5 inset-y-0 z-10 rounded-xl border-2 border-primary bg-primary/10" /> : null}
 
       <div
         ref={draggable ? setActivatorNodeRef : undefined}
@@ -194,7 +205,7 @@ export function TodaySphereList({
 
       {!collapsed ?
       <div className="pb-1 pl-[26px]">
-          {ownSections.map((section) =>
+          {ownSections.filter((s) => tasks.some((t) => t.sectionId === s.id)).map((section) =>
         <NestedSection
           key={section.id}
           sectionId={section.id}
@@ -204,8 +215,22 @@ export function TodaySphereList({
 
         )}
           {unsectioned.length > 0 ?
-        <DayTaskList tasks={unsectioned} divider="divide-line" surface={surface} showDate={false} hideDone /> :
+        <DayTaskList tasks={unsectioned} divider="divide-line" surface={surface} showDate={false} hideDone free /> :
         null}
+          {creating ?
+        <div className="pt-2">
+              <InlineCreate slot={createSlot} />
+            </div> :
+
+        <button
+          type="button"
+          onClick={() => openInline({ sphere: sphereId, todayBlock: sphereId }, createSlot)}
+          className="flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-medium text-primary">
+
+              <PlusIcon className="h-[15px] w-[15px]" strokeWidth={2.2} aria-hidden="true" />
+              Добавить задачу
+            </button>
+        }
         </div> :
       null}
     </div>);

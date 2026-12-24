@@ -223,11 +223,12 @@ describe('п.5: всё выполнено — на «Сегодня» тольк
     expect(isDayClear({ prayersDone: [], dayEndDone: true, openTasks: 0 })).toBe(false); // расписания нет
   });
 
-  it('openForDay: задачи намазов, вхождения повторов, «Удел» и «Прочее» без даты; выполненное не считается', () => {
+  it('openForDay: задачи намазов, вхождения повторов, закреплённое в «Уделе» и «Прочем»; выполненное не считается', () => {
     const tasks = [
     makeTask('Сунна', { sphere: 'faith', prayerId: 'asr', date: TEST_TODAY }),
     makeTask('Азкары', { sphere: 'faith', prayerId: 'fajr', date: '2026-10-01', repeat: { kind: 'daily' }, doneDates: [TEST_TODAY] }),
-    makeTask('Хлеб', { sphere: 'other' }),
+    makeTask('Хлеб', { sphere: 'other', todayBlock: 'other' }),
+    makeTask('Не закреплено', { sphere: 'other' }),
     makeTask('Сайт', { sphere: 'rizq', status: 'done' }),
     makeTask('Завтра', { date: '2026-11-04' }),
     makeTask('Зал', { sphere: 'health' })];

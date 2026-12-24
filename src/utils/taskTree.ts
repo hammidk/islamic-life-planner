@@ -67,7 +67,7 @@ export function canIndent<T extends TreeNode>(tasks: T[], id: string, aboveId: s
 export type TreeResult = {ok: true;tasks: Task[];} | {ok: false;reason: TreeRefusal;};
 
 /**
- * Делает дело подзадачей: наследует сферу и раздел родителя (дата, время, повтор
+ * Делает дело подзадачей: наследует сферу, раздел и место на «Сегодня» родителя (дата, время, повтор
  * и заметка остаются свои) и встаёт последней подзадачей.
  */
 export function moveUnder(tasks: Task[], id: string, newParentId: string): TreeResult {
@@ -82,7 +82,7 @@ export function moveUnder(tasks: Task[], id: string, newParentId: string): TreeR
     tasks: tasks.map((t) =>
     t.id === id ?
     // подзадача задачи намаза остаётся в его блоке, а дела между намазами — рядом с родителем
-    { ...t, parentId: newParentId, sphere: parent.sphere, sectionId: parent.sectionId, prayerId: parent.prayerId, after, order } :
+    { ...t, parentId: newParentId, sphere: parent.sphere, sectionId: parent.sectionId, todaySectionId: parent.todaySectionId, todayBlock: parent.todayBlock, prayerId: parent.prayerId, after, order } :
     t
     )
   };

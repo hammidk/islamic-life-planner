@@ -116,16 +116,21 @@ describe('taskTree: indent / outdent / moveUnder', () => {
 
 describe('подзадачи на экранах', () => {
   it('«Сегодня»: подзадача под родителем с отступом; без родителя в списке — «↳ Родитель»', () => {
-    const parent = makeTask('Ремонт', { sphere: 'other' });
-    const sub = makeTask('Купить краску', { sphere: 'other', parentId: parent.id });
-    const timedParent = makeTask('Встреча', { date: TEST_TODAY, time: '20:00' });
-    const lonely = makeTask('Подготовить слайды', { sphere: 'other', parentId: timedParent.id });
-    renderApp('/today', { tasks: [parent, sub, timedParent, lonely] });
+    const parent = makeTask('Ремонт', { sphere: 'other', todayBlock: 'other' });
+    const sub = makeTask('Купить краску', { sphere: 'other', parentId: parent.id, todayBlock: 'other' });
+    const timedParent = makeTask('Приём', { date: TEST_TODAY, time: '20:00' });
+    const timedSub = makeTask('Взять карту', { parentId: timedParent.id });
+    const other = makeTask('Встреча', { date: '2026-11-04', time: '20:00' });
+    const lonely = makeTask('Подготовить слайды', { sphere: 'other', parentId: other.id, date: TEST_TODAY });
+    renderApp('/today', { tasks: [parent, sub, timedParent, timedSub, other, lonely] });
 
     const subRow = screen.getByLabelText('Купить краску');
     // подзадача внутри блока с линией слева
     expect(subRow.closest('.border-l')).not.toBeNull();
     expect(screen.getByLabelText('Ремонт').closest('.border-l')).toBeNull();
+
+    // у дела со временем подзадача без даты стоит под ним, а не теряется
+    expect(screen.getByLabelText('Взять карту').closest('.border-l')!.parentElement!.textContent).toContain('Приём');
 
     const lonelyRow = screen.getByLabelText('Подготовить слайды');
     expect(lonelyRow.textContent).toContain('↳ Встреча');

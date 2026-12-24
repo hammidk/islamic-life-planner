@@ -1,5 +1,5 @@
 import { TaskList } from './task/TaskList';
-import type { RepeatRule, Task } from '../types';
+import type { Task } from '../types';
 
 interface DayTaskListProps {
   tasks: Task[];
@@ -22,11 +22,11 @@ interface DayTaskListProps {
   byTime?: boolean;
   /** Enter в правке только сохраняет («История») */
   noInsert?: boolean;
-  /** повтор новых дел, созданных по Enter */
-  newRepeat?: RepeatRule;
+  /** перенос по всему «Сегодня» (см. TaskList) */
+  free?: boolean;
 }
 
-/** Список дел дня (Сегодня, день, история): строки с раскрываемыми пунктами */
+/** Список дел дня (Сегодня, день, история): строки с подзадачами */
 export function DayTaskList({
   tasks,
   divider,
@@ -39,7 +39,7 @@ export function DayTaskList({
   variant = 'default',
   byTime,
   noInsert,
-  newRepeat
+  free
 }: DayTaskListProps) {
   return (
     <TaskList
@@ -49,8 +49,8 @@ export function DayTaskList({
       day={day}
       byTime={byTime}
       noInsert={noInsert}
-      newRepeat={newRepeat}
-      look={{ surface, showDate, sphereColor, checklist: variant !== 'prayer', hidePrayer, variant }} />);
+      free={free}
+      look={{ surface, showDate, sphereColor, hidePrayer, variant }} />);
 
 
 }

@@ -42,8 +42,15 @@ function windowOfTask(plan: PlanWindow[], task: Task): {window: number;start: nu
 export function spotAfter(plan: PlanWindow[], tasks: Task[], anchor: string, seen: string[] = []): PlanSpot | null {
   if (seen.includes(anchor)) return null;
   const skipAnchored = (window: number, from: number): PlanSpot => {
+    const { items } = plan[window];
     let at = from;
-    while (isAnchoredItem(plan[window].items[at])) at += 1;
+    // подзадачи — часть своего дела
+    const isChild = () => {
+      const item = items[at];
+      const parent = item?.kind === 'task' ? item.task.parentId : undefined;
+      return Boolean(parent && items.slice(Math.max(0, from - 1), at).some((i) => i.kind === 'task' && i.task.id === parent));
+    };
+    while (isAnchoredItem(items[at]) || isChild()) at += 1;
     return { window, at };
   };
   for (let window = 0; window < plan.length; window += 1) {

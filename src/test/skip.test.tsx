@@ -56,11 +56,10 @@ describe('кнопки свайпа', () => {
     layers.forEach((l) => expect(l.className).toContain('pointer-events-none'));
   });
 
-  it('блок намаза: та же кнопка в цвет блока; у пунктов чек-листа её нет', async () => {
+  it('блок намаза: та же кнопка в цвет блока', async () => {
     const user = userEvent.setup();
     const habit = makeTask('Азкары', { prayerId: 'asr', date: TEST_TODAY, repeat: DAILY });
-    const task = makeTask('С пунктом', { date: TEST_TODAY });
-    renderApp('/today', { tasks: [habit, task], checklists: { [task.id]: [{ id: 'c', title: 'Пункт', done: false }] } });
+    renderApp('/today', { tasks: [habit] });
     await user.click(screen.getByRole('button', { name: 'Показать дела: Аср' }));
     await swipe('Азкары', -90);
     const skip = swipeButtons('Азкары').find((b) => b.textContent === 'Не выполнено')!;
@@ -70,10 +69,6 @@ describe('кнопки свайпа', () => {
     expect(screen.queryByRole('button', { name: 'Выполнить: Азкары' })).toBeNull();
     // не засчитано как сделанное
     expect(screen.getByRole('button', { name: 'Скрыть дела: Аср' }).textContent).toContain('0/1');
-
-    await user.click(screen.getAllByRole('button', { name: 'Показать пункты' })[0]);
-    await swipe('Пункт', -90);
-    expect(texts('Пункт')).toEqual(['Удалить']);
   });
 });
 
@@ -81,7 +76,7 @@ describe('«Не выполнено» на «Сегодня»', () => {
   it('обычное дело: в «Историю» с ✕ на место по времени, тап возвращает; назавтра не всплывает', async () => {
     const user = userEvent.setup();
     const tasks = [
-    makeTask('Встреча', { date: TEST_TODAY, time: '13:00' }), makeTask('Хлеб'),
+    makeTask('Встреча', { date: TEST_TODAY, time: '13:00' }), makeTask('Хлеб', { todayBlock: 'other' }),
     makeTask('Сделано', { date: TEST_TODAY, time: '16:00', status: 'done', completedOn: TEST_TODAY })];
     const view = renderApp('/today', { tasks, prayersByDate: { [TEST_TODAY]: { dhuhr: true, asr: true } } });
     await swipeAnd('Встреча', 'Не выполнено');
@@ -141,8 +136,8 @@ describe('«Не выполнено» на «Сегодня»', () => {
     const user = userEvent.setup();
     const sec: Section = { id: 's', sphere: 'other', title: 'Утро', today: { afterId: null } };
     renderApp('/today', { sections: [sec], tasks: [
-      makeTask('Вода', { sectionId: 's', date: TEST_TODAY, repeat: DAILY, doneDates: [TEST_TODAY] }),
-      makeTask('Бег', { sectionId: 's', date: TEST_TODAY, repeat: DAILY })] });
+      makeTask('Вода', { todaySectionId: 's', date: TEST_TODAY, repeat: DAILY, doneDates: [TEST_TODAY] }),
+      makeTask('Бег', { todaySectionId: 's', date: TEST_TODAY, repeat: DAILY })] });
     await swipeAnd('Бег', 'Не выполнено');
     expect(screen.queryByRole('region', { name: 'Утро' })).toBeNull();
     await user.click(screen.getByRole('button', { name: /История/ }));

@@ -30,11 +30,11 @@ function summary(day: PastDay): string {
 }
 
 /** Намаз или «Завершение дня» в списке выполненного сегодня */
-function DoneLine({ title, time }: {title: string;time?: string;}) {
+function DoneLine({ title, time, done = true }: {title: string;time?: string; /** намаз не отмечен — только заголовок своих привычек */done?: boolean;}) {
   return (
     <div className="flex items-center gap-3 px-4 py-3">
-      <CheckIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={2.4} aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate text-[15px] text-ink">{title}</span>
+      {done ? <CheckIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={2.4} aria-hidden="true" /> : <span className="w-4 shrink-0" />}
+      <span className={`min-w-0 flex-1 truncate text-[15px] ${done ? 'text-ink' : 'text-muted'}`}>{title}</span>
       {time ? <span className="shrink-0 text-[12.5px] tabular-nums text-muted">{time}</span> : null}
     </div>);
 
@@ -53,7 +53,7 @@ export function History() {
       tasks,
       sections,
       day: APP_DATE,
-      prayers: plan.filter((w) => w.prayerDone),
+      prayers: plan,
       dayEnd: Boolean(dayEndDone[APP_DATE])
     }),
     plan,
@@ -129,7 +129,13 @@ export function History() {
           </h2>
           <div className="divide-y divide-line rounded-card border border-line bg-surface shadow-card">
             {today.flatMap((item) => {
-            if (item.kind === 'prayer') return [<DoneLine key={item.id} title={item.name} time={item.timeLabel} />];
+            if (item.kind === 'prayer') {
+              const ids = new Set(item.tasks.map((t) => t.id));
+              return [
+              <DoneLine key={item.id} title={item.name} time={item.timeLabel} done={item.done} />,
+              ...item.tasks.map((t) => taskLine(t, t.parentId && ids.has(t.parentId) ? 2 : 1))];
+
+            }
             if (item.kind === 'dayEnd') return [<DoneLine key="dayEnd" title="Завершение дня" />];
             if (item.kind === 'section') {
               const ids = new Set(item.tasks.map((t) => t.id));

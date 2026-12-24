@@ -54,12 +54,12 @@ const lists: [string, () => Case][] = [
   sections: [{ id: 's1', sphere: 'rizq', title: 'Работа' }],
   tasks: abc({ sphere: 'rizq', sectionId: 's1' })
 })],
-['«Сегодня», «Прочее»', () => ({ route: '/today', tasks: abc({}) })],
-['«Сегодня», «Удел»', () => ({ route: '/today', tasks: abc({ sphere: 'rizq' }) })],
+['«Сегодня», «Прочее»', () => ({ route: '/today', tasks: abc({ todayBlock: 'other' }) })],
+['«Сегодня», «Удел»', () => ({ route: '/today', tasks: abc({ sphere: 'rizq', todayBlock: 'rizq' }) })],
 ['«Сегодня», «Удел», раздел', () => ({
   route: '/today',
   sections: [{ id: 's1', sphere: 'rizq', title: 'Работа' }],
-  tasks: abc({ sphere: 'rizq', sectionId: 's1' })
+  tasks: abc({ sphere: 'rizq', sectionId: 's1', todayBlock: 'rizq' })
 })],
 ['«Сегодня», окно: разное время', () => ({
   route: '/today',
@@ -118,7 +118,7 @@ describe('Enter при правке названия: новая задача с
 
   it('последняя задача списка', async () => {
     const user = userEvent.setup();
-    await open(user, { route: '/today', tasks: abc({}) });
+    await open(user, { route: '/today', tasks: abc({ todayBlock: 'other' }) });
     await tapTitle(user, 'В');
     await user.keyboard('{Enter}1{Enter}');
     expect(rows()).toEqual(['А', 'Б', 'В', '1', '[ ]']);
@@ -200,9 +200,9 @@ describe('что наследует новая задача', () => {
     created.forEach((t) => expect(t).toMatchObject({ date: TEST_TODAY, time: undefined }));
   });
 
-  it('дело без даты в «Прочее» — новое тоже без даты (завтра не пропадёт)', async () => {
-    const created = await chain({ route: '/today', tasks: [makeTask('А')] }, 'А');
-    created.forEach((t) => expect(t.date).toBeUndefined());
+  it('дело без даты в «Прочее» — новое тоже без даты и закреплено (завтра не пропадёт)', async () => {
+    const created = await chain({ route: '/today', tasks: [makeTask('А', { todayBlock: 'other' })] }, 'А');
+    created.forEach((t) => expect([t.date, t.todayBlock]).toEqual([undefined, 'other']));
   });
 
   it('подзадача: новая — соседняя подзадача того же родителя', async () => {

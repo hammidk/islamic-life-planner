@@ -10,26 +10,29 @@ import { useLive } from '../contexts/LiveDataContext';
 import { useInlineCreateHost, useQuickAdd } from '../contexts/QuickAddContext';
 import { InlineCreate } from '../components/task/InlineCreate';
 import { formatDateLabel } from '../utils/calendar';
-import { formatDuration, fromMinutes, getPrayerState, taskAxisMinutes } from '../utils/prayer';
-import { buildTodayPlan } from '../utils/todayPlan';
-import { applySectionPlacement, sectionTasksOn, shiftSection, spotBelow, todaySections } from '../utils/sectionPlacement';
+import { formatDuration, fromMinutes, getPrayerState } from '../utils/prayer';
+import { placeSectionIn, sectionItemId, sectionTasksOn, spotBelow, todaySections } from '../utils/sectionPlacement';
 import type { LayerWindow } from '../utils/sectionPlacement';
 import { TodaySection } from '../components/today/TodaySection';
 import { NewSection } from '../components/sphere/NewSection';
 import { TodaySphereList } from '../components/today/TodaySphereList';
 import { BlockDragLayer } from '../components/today/BlockDragLayer';
-import { applyPlacement, flattenPlan, planItemId, shiftPlacement } from '../utils/blockPlacement';
-import { anchoredTasks, applyAnchors, orderWithAnchors, prayerAnchor } from '../utils/planAnchors';
+import type { DayDrop } from '../components/today/BlockDragLayer';
+import { useTaskTree } from '../hooks/useTaskTree';
+import { planItemId } from '../utils/blockPlacement';
+import type { MovableBlock } from '../utils/blockPlacement';
+import { applyManualOrder, moveInOrder, moveRange, placementFor, shiftInOrder, unitOrder } from '../utils/manualOrder';
+import { orderWithAnchors, prayerAnchor } from '../utils/planAnchors';
+import { patchWithChildren } from '../utils/taskFamily';
+import { beyondSections, byTime, shownSections, todayLayers } from '../utils/todayLayers';
+import { blockTasksOn, pinTo, pinnedTo, putOnToday } from '../utils/todayPlace';
 import { compareOrder } from '../utils/taskOptions';
 import { isDayClear, openForDay } from '../utils/dayClear';
-import { closedSections, dayHistory } from '../utils/dayHistory';
+import { dayHistory } from '../utils/dayHistory';
 import { sortHistory } from '../utils/historyOrder';
 import type { HistoryItem } from '../utils/dayHistory';
-import { isOpenOn, isPending, isRepeating, isSkippedOn, occursOn } from '../utils/occurrence';
+import { occursOn } from '../utils/occurrence';
 import type { Task } from '../types';
-
-const byTime = (a: Task, b: Task) =>
-taskAxisMinutes(a.time as string) - taskAxisMinutes(b.time as string) || compareOrder(a, b);
 
 /** место поля создания сразу под намазом */
 const belowSlot = (windowId: string) => `below:${windowId}`;
@@ -128,7 +131,7 @@ function groupHistory(items: HistoryItem[]): (Exclude<HistoryItem, {kind: 'task'
 }
 
 /**
- * «История · N» внизу «Сегодня»: намазы, дела и целиком выполненные разделы. Свёрнута
+ * «История · N» внизу «Сегодня»: намазы со своими привычками, дела и целиком выполненные разделы. Свёрнута
  * по умолчанию; снятие отметки возвращает намаз, дело или раздел на своё место.
  */
 function HistoryBlock({
@@ -149,8 +152,8 @@ function HistoryBlock({
   React.useEffect(() => {
     if (forceOpen) setOpen(true);
   }, [forceOpen]);
-  const list = (tasks: Task[]) =>
-  <DayTaskList tasks={tasks} divider="divide-line" surface="bg-canvas" showDate={false} day={day} noInsert />;
+  const list = (tasks: Task[], hidePrayer = false) =>
+  <DayTaskList tasks={tasks} hidePrayer={hidePrayer} divider="divide-line" surface="bg-canvas" showDate={false} day={day} noInsert />;
 
   return (
     <section className="mt-6">
@@ -171,7 +174,16 @@ function HistoryBlock({
       <div className="divide-y divide-line opacity-70">
           {groupHistory(items).map((item) =>
         item.kind === 'prayer' ?
-        <HistoryDoneRow key={item.id} label={item.name} time={item.timeLabel} onUndo={() => onUndoPrayer(item.id)} /> :
+        <div key={item.id} role="group" aria-label={`Намаз «${item.name}»`}>
+                {item.done ?
+          <HistoryDoneRow label={item.name} time={item.timeLabel} onUndo={() => onUndoPrayer(item.id)} /> :
+          // намаз не отмечен — только заголовок, чтобы было видно, чьи это привычки
+          <p className="truncate py-3 text-[15px] text-muted">
+                    {item.timeLabel ? <span className="tabular-nums">{item.timeLabel} </span> : null}
+                    {item.name}
+                  </p>}
+                {item.tasks.length > 0 ? <div className="pl-[35px]">{list(item.tasks, true)}</div> : null}
+              </div> :
         item.kind === 'dayEnd' ?
         <HistoryDoneRow key="dayEnd" label="Завершение дня" onUndo={onUndoDayEnd} /> :
         item.kind === 'section' ?
@@ -232,8 +244,11 @@ function TodayView({ date }: {date: string;}) {
     placeSection,
     sphereSlots,
     blockPlacement,
-    setBlockPlacement
+    setBlockPlacement,
+    updateTask,
+    reorderTasks
   } = useApp();
+  const { moveTaskUnder } = useTaskTree();
   const dayEnd = Boolean(dayEndDone[date]);
   const { openQuickAdd, openInline, mode, inlineSlot } = useQuickAdd();
   // «+» на «Сегодня» создаёт дело без даты (сфера «Прочее») карточкой вверху
@@ -242,66 +257,87 @@ function TodayView({ date }: {date: string;}) {
   const todayEntry = journal.find((e) => e.date === date);
   const { next, until } = getPrayerState(minutes);
 
-  /**
-   * вхождения дня: повторяющиеся дела — по правилу повтора. Задачи намазов (prayerId) живут
-   * только в блоке своего намаза: не строки окон и не занимают время в «Свободно»
-   */
-  const dayTasks = tasks.filter((t) => !t.prayerId && occursOn(t, date));
-  // пропущенное («Не выполнено») время не занимает
-  const timed = dayTasks.filter((t) => t.time && !isSkippedOn(t, date));
-  /** дела разделов «Сегодня» живут только в своём разделе (дело со временем занимает время, как и раньше) */
+  /** расписание со всеми слоями, кроме ручного порядка; считается заново и для дел после переноса */
+  const live = { prayers, sunrise, tahajjud, now: minutes, prayersDone, rizqSlot: sphereSlots.rizq };
+  const base = todayLayers(tasks, sections, date, live);
+  /** ручной порядок — только за сегодня; завтра всё снова встаёт само */
+  const manual = blockPlacement[date];
+  const layers = base ? applyManualOrder(base, manual) : [];
+  const shown = shownSections(tasks, sections, date);
+  /** дела разделов живут только в своём разделе */
   const sectionIds = new Set(todaySections(sections).map((s) => s.id));
-  const outside = tasks.filter((t) => !t.sectionId || !sectionIds.has(t.sectionId));
-  /** разделы, где на сегодня всё выполнено, уходят в «Историю»; остальные стоят в расписании */
-  const finished = new Set(closedSections(tasks, sections, date).map((s) => s.id));
-  const shown = sections.filter((s) => !finished.has(s.id));
 
-  const rawPlan = buildTodayPlan({
-    prayers,
-    sunrise,
-    tahajjud,
-    now: minutes,
-    // при одинаковом времени — ручной порядок
-    timedTasks: timed.filter((t) => outside.includes(t) && isOpenOn(t, date)).sort(byTime),
-    busyTasks: timed,
-    prayersDone,
-    rizqSlot: sphereSlots.rizq
-  });
-  /** положение «Удела»/«Прочего» — только за сегодня; завтра блоки снова встают сами */
-  const todayPlacement = blockPlacement[date];
-  /** дела без времени под намазом или делом — слой поверх расписания, затем перенесённые блоки */
-  const anchored = rawPlan ? applyAnchors(rawPlan, outside, date) : null;
-  const plan = anchored ? applyPlacement(anchored.plan, todayPlacement) : null;
-  /** дела, чью опору не найти: «Удел» — у себя, остальные — в «Прочее» */
-  const homeless = new Set(anchoredTasks(outside, date).filter((t) => t.sphere !== 'rizq').map((t) => t.id));
+  /** сохраняет порядок order; дела и разделы — уже после переноса */
+  const saveOrder = (order: string[], moved: string[], nextTasks = tasks, nextSections = sections) => {
+    const next = todayLayers(nextTasks, nextSections, date, live);
+    if (next) setBlockPlacement(date, placementFor(next, order, [...Object.keys(manual ?? {}), ...moved]));
+  };
 
-  const listTasks = (sphere: 'rizq' | 'other') =>
-  outside.
-  filter(
-    (t) =>
-    (t.sphere === sphere || sphere === 'other' && homeless.has(t.id)) &&
-    !anchored?.placed.has(t.id) &&
-    !t.prayerId &&
-    !t.time && (
-    isRepeating(t) ? isOpenOn(t, date) : isPending(t) && (!t.date || occursOn(t, date)))
-  ).
-  sort(compareOrder);
+  const drop = (id: string, target: DayDrop) => {
+    const order = unitOrder(layers);
+    const taskId = id.startsWith('task:') ? id.slice(5) : null;
+    const task = tasks.find((t) => t.id === taskId);
+    if (target.kind === 'nest') {
+      if (task) moveTaskUnder(task.id, target.parentId);
+      return;
+    }
+    if (target.kind === 'reorder') {
+      reorderTasks(target.ids);
+      return;
+    }
+    if (target.kind === 'pin') {
+      if (!task) return;
+      const patch = pinTo(target.block.slice(5) as MovableBlock);
+      updateTask(task.id, patch);
+      saveOrder(order.filter((x) => x !== id), [], patchWithChildren(tasks, task.id, patch, date));
+      return;
+    }
+    const next = moveInOrder(order, id, target.above);
+    if (task) {
+      // из блока — открепляется и стоит там, где отпустили
+      const patch = pinnedTo(task, sections) ? putOnToday(task, date) : null;
+      if (patch) updateTask(task.id, patch);
+      saveOrder(next, [id], patch ? patchWithChildren(tasks, task.id, patch, date) : tasks);
+      return;
+    }
+    if (id.startsWith('section:')) {
+      moveSection(id, next);
+      return;
+    }
+    saveOrder(next, [id]);
+  };
 
-  const order = plan ? flattenPlan(plan) : [];
-  const layers = plan ? applySectionPlacement(plan, shown, tasks) : [];
-  const prayersReady = (status === 'ready' || status === 'stale') && plan !== null;
+  const resetPlace = (id: string) => {
+    const rest = { ...manual };
+    delete rest[id];
+    setBlockPlacement(date, rest);
+  };
+
+  /** раздел стоит на своём месте каждый день: опора — ближайший выше элемент, не сдвинутый сегодня рукой */
+  const moveSection = (id: string, order: string[]) => {
+    const above = order.slice(0, order.indexOf(id)).filter((x) => !manual?.[x]);
+    const sectionId = id.slice('section:'.length);
+    const spot = spotBelow(above, shown, tasks);
+    placeSection(sectionId, spot);
+    saveOrder(order, [], tasks, placeSectionIn(sections, sectionId, spot));
+  };
+
+  const openToday = openForDay(beyondSections(tasks, sections), date).sort((a, b) =>
+  a.time && b.time ? byTime(a, b) : a.time ? -1 : b.time ? 1 : compareOrder(a, b));
+
+  const prayersReady = (status === 'ready' || status === 'stale') && base !== null;
   /** всё выполнено: на экране остаются только заголовок, карточка «+» и раскрытая «История» */
   const clear =
   prayersReady &&
   isDayClear({
-    prayersDone: (plan ?? []).map((w) => w.prayerDone),
+    prayersDone: layers.map((w) => w.prayerDone),
     dayEndDone: dayEnd,
     openTasks: openForDay(tasks, date, sectionIds).length
   });
   /** «История»: выполненные намазы (их блоки скрыты из расписания), дела и целые разделы — в порядке расписания */
   const history = sortHistory(
-    dayHistory({ tasks, sections, day: date, prayers: (plan ?? []).filter((w) => w.prayerDone), dayEnd }),
-    plan ?? [],
+    dayHistory({ tasks, sections, day: date, prayers: layers, dayEnd }),
+    layers,
     tasks,
     sections
   );
@@ -323,6 +359,7 @@ function TodayView({ date }: {date: string;}) {
           sphereColor
           day={date}
           byTime
+          free
           hideDone />
 
       );
@@ -336,16 +373,17 @@ function TodayView({ date }: {date: string;}) {
       flush();
       if (item.kind === 'section') {
         const { section } = item;
-        const up = plan ? shiftSection(plan, shown, tasks, section.id, 'up') : undefined;
-        const down = plan ? shiftSection(plan, shown, tasks, section.id, 'down') : undefined;
+        const id = sectionItemId(section.id);
+        const up = shiftInOrder(layers, id, 'up');
+        const down = shiftInOrder(layers, id, 'down');
         out.push(
           <TodaySection
             key={`section-${section.id}`}
             section={section}
             tasks={sectionTasksOn(tasks, section.id, date).sort(compareOrder)}
             day={date}
-            onUp={up ? () => placeSection(section.id, up) : undefined}
-            onDown={down ? () => placeSection(section.id, down) : undefined} />
+            onUp={up ? () => moveSection(id, up) : undefined}
+            onDown={down ? () => moveSection(id, down) : undefined} />
 
         );
       } else
@@ -372,18 +410,19 @@ function TodayView({ date }: {date: string;}) {
       } else
       if (item.kind === 'list') {
         const sphere = item.sphere;
-        const up = shiftPlacement(order, sphere, 'up');
-        const down = shiftPlacement(order, sphere, 'down');
+        const id = planItemId(windowId, item);
+        const up = item.slot ? undefined : shiftInOrder(layers, id, 'up');
+        const down = item.slot ? undefined : shiftInOrder(layers, id, 'down');
         out.push(
           <TodaySphereList
             key={`list-${sphere}`}
             sphereId={sphere}
-            tasks={listTasks(sphere)}
+            tasks={blockTasksOn(tasks, sections, sphere, date)}
             slot={item.slot}
             movable
-            onUp={up ? () => setBlockPlacement(date, sphere, up) : undefined}
-            onDown={down ? () => setBlockPlacement(date, sphere, down) : undefined}
-            onReset={todayPlacement?.[sphere] ? () => setBlockPlacement(date, sphere, null) : undefined} />
+            onUp={up ? () => saveOrder(up, [id]) : undefined}
+            onDown={down ? () => saveOrder(down, [id]) : undefined}
+            onReset={manual?.[id] ? () => resetPlace(id) : undefined} />
 
         );
       } else {
@@ -430,8 +469,21 @@ function TodayView({ date }: {date: string;}) {
       {clear ? null : status === 'error' ?
       <div className="mt-3">
           <PrayerTimesError />
+          {/* расписания нет, но разделы и дела дня остаются на экране */}
+          <BlockDragLayer onDrop={() => {}} rangeOf={() => ({ from: 0, to: 0 })} sections={sections} tasks={tasks}>
+            <div className="mt-4">
+              {shown.filter((s) => s.today).map((s) =>
+            <TodaySection key={s.id} section={s} tasks={sectionTasksOn(tasks, s.id, date).sort(compareOrder)} day={date} />
+            )}
+            </div>
+          </BlockDragLayer>
+          {openToday.length > 0 ?
+        <div className="mt-4">
+              <DayTaskList tasks={openToday} divider="divide-line" surface="bg-canvas" showDate={false} sphereColor day={date} byTime hideDone />
+            </div> :
+        null}
         </div> :
-      !prayersReady || !plan ?
+      !prayersReady ?
       <div className="divide-y divide-line" aria-busy="true">
           {prayers.map((p) =>
         <p key={p.id} className="px-1 py-3 text-[13.5px] text-muted">
@@ -440,10 +492,7 @@ function TodayView({ date }: {date: string;}) {
         )}
         </div> :
 
-      <BlockDragLayer
-        onDrop={(sphere, spot) => setBlockPlacement(date, sphere, spot)}
-        sections={sections}
-        onDropSection={(id, above) => placeSection(id, spotBelow(above, shown, tasks))}>
+      <BlockDragLayer onDrop={drop} rangeOf={(id) => moveRange(layers, id)} sections={sections} tasks={tasks}>
           {layers.map((w) =>
         <div key={w.id}>
               {renderItems(

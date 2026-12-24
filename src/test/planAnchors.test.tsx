@@ -3,7 +3,8 @@ import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { appState, makeTask, renderApp } from './renderApp';
 import { TEST_TODAY, testLive } from './setup';
-import { applyPlacement, flattenPlan, planItemId } from '../utils/blockPlacement';
+import { planItemId } from '../utils/blockPlacement';
+import { applyManualOrder, unitOrder } from '../utils/manualOrder';
 import { anchorAfterRemoval, applyAnchors, orderWithAnchors, windowIdForTime } from '../utils/planAnchors';
 import { buildTodayPlan } from '../utils/todayPlan';
 import { normalize } from '../utils/userData';
@@ -94,14 +95,11 @@ describe('applyAnchors', () => {
     expect(windowItems(tasks, 'asr')).toEqual(['prayer:asr', 'task:а', 'task:а1', 'task:б']);
   });
 
-  it('«Прочее», поставленное после намаза, не вклинивается между ним и его делами', () => {
-    const tasks = [on('а', { after: 'prayer:asr' })];
+  it('дело, поставленное рукой после намаза, не вклинивается между ним и его делами', () => {
+    const tasks = [on('а', { after: 'prayer:asr' }), on('рано', { time: '08:00' })];
     const { plan } = applyAnchors(planOf(tasks), tasks, TEST_TODAY);
-    const moved = applyPlacement(plan, { other: { afterId: 'prayer:asr' } });
-    const w = moved.find((x) => x.id === 'asr')!;
-    expect(w.items.map((i) => planItemId('asr', i)).slice(0, 3)).toEqual(['prayer:asr', 'task:а', 'list:other']);
-    // «Поднять» шагает через намаз вместе с его делами
-    expect(flattenPlan(moved)).not.toContain('task:а');
+    const ids = unitOrder(applyManualOrder(plan, { 'task:рано': { afterId: 'prayer:asr' } }));
+    expect(ids.slice(ids.indexOf('prayer:asr'), ids.indexOf('prayer:maghrib'))).toEqual(['prayer:asr', 'task:а', 'task:рано']);
   });
 });
 
@@ -229,9 +227,10 @@ describe('на экране «Сегодня»', () => {
     expect(screen.getByLabelText('Тренировка').className).toContain('bg-canvas');
   });
 
-  it('окно найти нельзя — дело любой сферы видно в «Прочем»', () => {
+  it('окно найти нельзя — дело любой сферы видно в текущем окне, не в блоке', () => {
     renderApp('/today', { tasks: [on('потерянное', { sphere: 'health', after: 'task:нет' })] });
-    expect(screen.getByLabelText('потерянное').closest('[data-plan-id]')!.getAttribute('data-plan-id')).toBe('list:other');
+    expect(screen.getByLabelText('потерянное').closest('[data-plan-id]')).toBeNull();
+    expect(screen.getByLabelText('потерянное').compareDocumentPosition(document.querySelector('[data-plan-id="prayer:dhuhr"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('вложить дело под намазом в соседнее и вынести — остаётся на месте', async () => {

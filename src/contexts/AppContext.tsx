@@ -21,7 +21,8 @@ import {
 import { HISTORY_DAYS, rollHabit, toggleHabitToday } from '../utils/habits';
 import { saveUserData } from '../utils/userData';
 import type { UserSnapshot } from '../utils/userData';
-import type { BlockPlacement, BlockSpot, MovableBlock } from '../utils/blockPlacement';
+import type { BlockPlacement, DayPlacement } from '../utils/blockPlacement';
+import { withoutTask } from '../utils/manualOrder';
 import { isDoneOn, occursOn, withDefaultDate } from '../utils/occurrence';
 import { HABIT_REPEAT } from '../utils/prayerHabits';
 import { patchWithChildren, setDoneWithChildren, setSkippedWithChildren } from '../utils/taskFamily';
@@ -84,7 +85,7 @@ interface AppState {
   renameSection: (id: string, title: string) => void;
   /** переносит раздел по расписанию «Сегодня» */
   placeSection: (id: string, spot: SectionSpot) => void;
-  /** удаляет раздел; его дела остаются в сфере без раздела */
+  /** удаляет раздел; его дела остаются в своих сферах без раздела */
   removeSection: (id: string) => void;
   /** правка дела; перенос (сфера, раздел, намаз, дата) забирает подзадачи с собой */
   updateTask: (id: string, patch: Partial<Omit<Task, 'id'>>) => void;
@@ -101,23 +102,16 @@ interface AppState {
   toggleTask: (id: string, day?: string) => void;
   /** «Не выполнено» в этот день (по умолчанию сегодня) или снять пропуск; подзадачи — вместе с делом */
   setSkipped: (id: string, skipped: boolean, day?: string) => void;
-  /** пункты, прикреплённые к задаче или намазу (ключ — id задачи или намаза) */
+  /** прежние пункты намазов (ключ — id намаза): уже стали делами блока, исходник хранится; у дел — подзадачи */
   checklists: Record<string, ChecklistItem[]>;
-  /** afterId — вставить сразу после этого пункта; возвращает id нового пункта */
-  addChecklistItem: (targetId: string, title: string, afterId?: string) => string;
-  toggleChecklistItem: (targetId: string, itemId: string) => void;
-  renameChecklistItem: (targetId: string, itemId: string, title: string) => void;
-  removeChecklistItem: (targetId: string, itemId: string) => void;
-  /** любое изменение списка пунктов (вложенность, порядок, описание) */
-  updateChecklist: (targetId: string, fn: (items: ChecklistItem[]) => ChecklistItem[]) => void;
   /** время сфер в ежедневном расписании */
   sphereSlots: Partial<Record<SphereId, SphereSlot>>;
   /** null — убрать сферу из расписания */
   setSphereSlot: (sphere: SphereId, slot: SphereSlot | null) => void;
-  /** положение «Удела»/«Прочего» на «Сегодня» по датам */
+  /** ручной порядок «Сегодня» по датам */
   blockPlacement: BlockPlacement;
-  /** null — вернуть блок на автоматическое место */
-  setBlockPlacement: (date: string, sphere: MovableBlock, spot: BlockSpot | null) => void;
+  /** ручной порядок дня целиком; пустой — всё на обычных местах */
+  setBlockPlacement: (date: string, day: DayPlacement) => void;
   prayersDone: Record<string, boolean>;
   /** отметки намазов по датам: { 'YYYY-MM-DD': { fajr: true } } */
   prayersByDate: Record<string, Record<string, boolean>>;
@@ -349,7 +343,11 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
 
   const removeSection = useCallback((id: string) => {
     setSections((prev) => prev.filter((s) => s.id !== id));
-    setTasks((prev) => prev.map((t) => t.sectionId === id ? { ...t, sectionId: undefined } : t));
+    setTasks((prev) => prev.map((t) =>
+    t.sectionId === id || t.todaySectionId === id ?
+    { ...t, sectionId: t.sectionId === id ? undefined : t.sectionId, todaySectionId: t.todaySectionId === id ? undefined : t.todaySectionId } :
+    t
+    ));
   }, []);
 
   /** до Фаджра текущим считается Иша предыдущего дня, период — «после Иша» */
@@ -377,7 +375,8 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
       const sphere = task.sphere ?? 'other';
       const period = periodForTime(task.time, task.period ?? fallbackPeriodRef.current);
       // подзадача привычки — в том же блоке; всё, что привязано к намазу, повторяется каждый день
-      const prayerId = task.prayerId ?? (task.parentId ? prev.find((t) => t.id === task.parentId)?.prayerId : undefined);
+      const parent = task.parentId ? prev.find((t) => t.id === task.parentId) : undefined;
+      const prayerId = task.prayerId ?? parent?.prayerId;
       const repeat = prayerId ? HABIT_REPEAT : task.repeat;
       const created: Task = {
         order: Date.now(),
@@ -387,6 +386,9 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
         prayerId,
         repeat,
         sectionId: task.sectionId || undefined,
+        // подзадача стоит на «Сегодня» там же, где её дело
+        todaySectionId: task.todaySectionId ?? parent?.todaySectionId,
+        todayBlock: prayerId || (task.todaySectionId ?? parent?.todaySectionId) ? undefined : task.todayBlock ?? parent?.todayBlock,
         // время или повтор без выбранной даты — дело начинается сегодня
         date: withDefaultDate({ date: task.date || undefined, time: task.time, repeat }, todayISO()).date,
         parallelGroup: group,
@@ -401,45 +403,9 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
 
   const updateTask = useCallback((id: string, patch: Partial<Omit<Task, 'id'>>) => {
     setTasks((prev) => patchWithChildren(prev, id, patch, todayISO()));
-  }, []);
-
-  const addChecklistItem = useCallback((targetId: string, title: string, afterId?: string): string => {
-    const id = `c${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
-    setChecklists((prev) => {
-      const list = prev[targetId] ?? [];
-      const item = { id, title, done: false };
-      const at = afterId ? list.findIndex((i) => i.id === afterId) : -1;
-      const next = at === -1 ? [...list, item] : [...list.slice(0, at + 1), item, ...list.slice(at + 1)];
-      return { ...prev, [targetId]: next };
-    });
-    return id;
-  }, []);
-
-  const renameChecklistItem = useCallback((targetId: string, itemId: string, title: string) => {
-    setChecklists((prev) => ({
-      ...prev,
-      [targetId]: (prev[targetId] ?? []).map((i) => i.id === itemId ? { ...i, title } : i)
-    }));
-  }, []);
-
-  const removeChecklistItem = useCallback((targetId: string, itemId: string) => {
-    setChecklists((prev) => ({
-      ...prev,
-      [targetId]: (prev[targetId] ?? []).filter((i) => i.id !== itemId)
-    }));
-  }, []);
-
-  const updateChecklist = useCallback((targetId: string, fn: (items: ChecklistItem[]) => ChecklistItem[]) => {
-    setChecklists((prev) => ({ ...prev, [targetId]: fn(prev[targetId] ?? []) }));
-  }, []);
-
-  const toggleChecklistItem = useCallback((targetId: string, itemId: string) => {
-    setChecklists((prev) => ({
-      ...prev,
-      [targetId]: (prev[targetId] ?? []).map((i) =>
-      i.id === itemId ? { ...i, done: !i.done } : i
-      )
-    }));
+    // сменили время — ручное место на «Сегодня» больше не действует
+    const before = snapshotRef.current.tasks.find((t) => t.id === id);
+    if ('time' in patch && before && (patch.time || undefined) !== before.time) setBlockPlacementState((prev) => withoutTask(prev, id));
   }, []);
 
   const togglePrayer = useCallback((prayerId: string) => {
@@ -459,14 +425,10 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
     });
   }, []);
 
-  const setBlockPlacement = useCallback((date: string, sphere: MovableBlock, spot: BlockSpot | null) => {
+  const setBlockPlacement = useCallback((date: string, day: DayPlacement) => {
     setBlockPlacementState((prev) => {
-      const day = { ...(prev[date] ?? {}) };
-      if (spot) day[sphere] = spot;else
-      delete day[sphere];
-      const next = { ...prev };
-      if (Object.keys(day).length > 0) next[date] = day;else
-      delete next[date];
+      const next = { ...prev, [date]: day };
+      if (Object.keys(day).length === 0) delete next[date];
       return next;
     });
   }, []);
@@ -648,11 +610,6 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
     toggleTask,
     setSkipped,
     checklists,
-    addChecklistItem,
-    toggleChecklistItem,
-    renameChecklistItem,
-    removeChecklistItem,
-    updateChecklist,
     sphereSlots,
     setSphereSlot,
     blockPlacement,

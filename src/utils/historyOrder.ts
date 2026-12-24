@@ -1,3 +1,4 @@
+import { PRAYER_IDS } from '../data/appData';
 import { isRepeating } from './occurrence';
 import { toMinutes } from './prayer';
 import type { HistoryItem } from './dayHistory';
@@ -33,7 +34,7 @@ const SECTION = 2;
  * своё время, стоящее под опорой — сразу за ней, без времени — перед «Завершением дня».
  * tasks и sections — все дела и разделы: опора может быть ещё не выполнена.
  */
-export function sortHistory(items: HistoryItem[], plan: PlanWindow[], tasks: Task[], sections: Section[]): HistoryItem[] {
+export function sortHistory(items: HistoryItem[], plan: Pick<PlanWindow, 'id' | 'start'>[], tasks: Task[], sections: Section[]): HistoryItem[] {
   const tasksById = new Map(tasks.map((t) => [t.id, t]));
   const dayStart = plan[0]?.start ?? 0;
 
@@ -65,7 +66,7 @@ export function sortHistory(items: HistoryItem[], plan: PlanWindow[], tasks: Tas
       const anchor = ofAnchor(task.after, seen);
       if (anchor) return [...anchor, TASK, order];
     }
-    const section = sections.find((s) => s.today && s.id === task.sectionId);
+    const section = sections.find((s) => s.today && s.id === task.todaySectionId);
     return section ? [...ofSection(section, seen), order] : null;
   };
 
@@ -78,7 +79,8 @@ export function sortHistory(items: HistoryItem[], plan: PlanWindow[], tasks: Tas
 
   const placeOf = (item: HistoryItem): Place => {
     if (item.kind === 'dayEnd') return [LAST];
-    if (item.kind === 'prayer') return ofPrayer(item.id) ?? [UNTIMED];
+    // времена неизвестны — намазы по порядку перед делами без времени
+    if (item.kind === 'prayer') return ofPrayer(item.id) ?? [UNTIMED, -1, PRAYER_IDS.findIndex((id) => id === item.id)];
     if (item.kind === 'section') return ofSection(item.section);
     return scheduled(item.task) ?? [UNTIMED, 0, item.task.order ?? 0];
   };

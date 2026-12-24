@@ -20,7 +20,7 @@ describe('сначала разделы, ниже дела без раздела
   });
 
   it('«Удел» на «Сегодня»', () => {
-    renderApp('/today', { sections, tasks: tasks() });
+    renderApp('/today', { sections, tasks: tasks().map((t) => ({ ...t, todayBlock: 'rizq' as const })) });
     expect(rows()).toEqual(['Отчёт', 'Краска', 'Без раздела']);
   });
 

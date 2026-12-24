@@ -1,6 +1,7 @@
 import { isDoneOn, isRepeating, isSkippedOn, toggleDoneDate, withDefaultDate } from './occurrence';
 import { taskAnchor } from './planAnchors';
 import { toHabit } from './prayerHabits';
+import { isBlockSphere } from './todayPlace';
 import { collectSubtree } from './taskTree';
 import type { Task } from '../types';
 
@@ -61,12 +62,20 @@ function patchTask(task: Task, patch: Partial<Omit<Task, 'id'>>, today: string):
     next = { ...next };
     delete next.skippedDates;
   }
+  // сменили время — дело встаёт по нему, прежняя опора не нужна
+  if (next.time !== task.time && !('after' in patch) && next.after) next = { ...next, after: undefined };
+  // отложенному («Перенести») дали новый день или время — оно снова в работе
+  if (task.status === 'postponed' && !('status' in patch) && (next.date !== task.date || next.time !== task.time)) next = { ...next, status: 'open' };
+  // блок сферы: закреплённое дело переехало из «Удела» в «Прочее» или обратно — вместе с закреплением
+  if (next.todayBlock && next.sphere !== task.sphere && task.todayBlock === task.sphere && next.todayBlock === task.todayBlock && isBlockSphere(next.sphere)) next = { ...next, todayBlock: next.sphere };
+  // в разделе «Сегодня» и в блоке намаза закрепления нет
+  if (next.todayBlock && (next.prayerId || next.todaySectionId)) next = { ...next, todayBlock: undefined };
   // время или повтор появились, а даты нет — дело начинается сегодня
   return 'time' in patch || 'repeat' in patch || 'date' in patch || 'prayerId' in patch ? withDefaultDate(next, today) : next;
 }
 
 /** опора подзадачи без времени: дело со временем держит её сам, иначе — та же, что у родителя */
-const childAnchor = (parent: Task) => parent.time ? taskAnchor(parent.id) : parent.after;
+export const childAnchor = (parent: Task) => parent.time ? taskAnchor(parent.id) : parent.after;
 
 /**
  * Правка дела. Перенос (сфера, раздел, намаз, дата, место на «Сегодня») забирает подзадачи с собой;
@@ -81,6 +90,8 @@ export function patchWithChildren(tasks: Task[], id: string, patch: Partial<Omit
     move.sphere = after.sphere;
     move.sectionId = after.sectionId;
   }
+  if (after.todaySectionId !== before.todaySectionId) move.todaySectionId = after.todaySectionId;
+  if (after.todayBlock !== before.todayBlock) move.todayBlock = after.todayBlock;
   if (after.prayerId !== before.prayerId) move.prayerId = after.prayerId;
   if (childAnchor(after) !== childAnchor(before)) move.after = childAnchor(after);
   const dated = after.date !== before.date;

@@ -28,12 +28,12 @@ export interface TaskDraft {
   after?: InsertAfter;
   /** на «Сегодня» без времени стоит под этим элементом расписания (Task.after) */
   anchor?: string;
-  /** повтор каждого следующего дела цепочки (раздел на «Сегодня») */
-  newRepeat?: RepeatRule;
+  /** раздел «Сегодня», в котором создаётся дело */
+  todaySectionId?: string;
+  /** блок «Сегодня», в котором создаётся дело: оно закрепляется */
+  todayBlock?: 'rizq' | 'other';
   /** список дня, где дела идут по времени: следующее без времени держится под этим */
   dayList?: boolean;
-  /** подпункты будущего дела; id — только для правки в черновике */
-  checklist: {id: string;title: string;}[];
 }
 
 export const emptyDraft = (): TaskDraft => ({
@@ -46,8 +46,7 @@ export const emptyDraft = (): TaskDraft => ({
   sphere: 'other',
   sectionId: '',
   intention: '',
-  result: '',
-  checklist: []
+  result: ''
 });
 
 interface TaskDraftState {

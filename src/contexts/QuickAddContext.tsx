@@ -8,6 +8,8 @@ import { FullTaskScreen } from '../components/task/FullTaskScreen';
 import { useSheetBackGuard } from '../hooks/useSheetBackGuard';
 import type { InsertAfter } from '../utils/insertAfter';
 import { taskAnchor } from '../utils/planAnchors';
+import { todayISO } from '../utils/prayer';
+import { placeNewToday } from '../utils/todayPlace';
 
 /** quick — окно снизу (Главная, Дневник); inline — карточка вверху списка; full — «Подробно» */
 export type QuickAddMode = 'closed' | 'quick' | 'inline' | 'full';
@@ -40,6 +42,9 @@ interface QuickAddState {
   stopEdit: () => void;
 }
 
+/** место карточки «Добавить подзадачу» под делом */
+export const subSlot = (taskId: string) => `sub:${taskId}`;
+
 /** место карточки сразу под делом */
 export const afterSlot = (taskId: string) => `after:${taskId}`;
 
@@ -51,7 +56,7 @@ const QuickAddContext = createContext<QuickAddState | null>(null);
 /** Создание задачи: быстрый лист поверх экрана и полный экран «Подробно» */
 export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
   const { draft, resetDraft } = useTaskDraft();
-  const { tasks, addTask, addChecklistItem } = useApp();
+  const { tasks, addTask } = useApp();
   const [mode, setMode] = useState<QuickAddMode>('closed');
   const presetRef = useRef<Partial<TaskDraft>>({});
   const baselineRef = useRef<string>(JSON.stringify(emptyDraft()));
@@ -138,7 +143,7 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
     if (!title) return null;
     /* поле под намазом: новое дело встаёт первым среди уже стоящих там */
     const group = draft.anchor && !draft.after ? tasks.filter((t) => t.after === draft.anchor).map((t) => t.order ?? 0) : [];
-    const id = addTask({
+    return addTask({
       ...(group.length > 0 ? { order: Math.min(...group) - 1 } : null),
       title,
       description: draft.description.trim() || undefined,
@@ -148,6 +153,7 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       duration: Number(draft.duration) || undefined,
       sphere: draft.sphere,
       sectionId: draft.sectionId || undefined,
+      todaySectionId: draft.todaySectionId,
       reminder: draft.reminder,
       notify: Boolean(draft.reminder),
       repeat: draft.repeat,
@@ -157,11 +163,12 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       prayerId: draft.prayerId,
       parentId: draft.parentId,
       after: draft.anchor,
-      insertAfter: draft.after
+      insertAfter: draft.after,
+      todayBlock: draft.todayBlock,
+      // список «Сегодня»: дело без даты не должно пропасть с экрана
+      ...(draft.dayList ? placeNewToday({ ...draft, after: draft.anchor }, todayISO()) : null)
     });
-    draft.checklist.forEach((item) => addChecklistItem(id, item.title));
-    return id;
-  }, [draft, tasks, addTask, addChecklistItem]);
+  }, [draft, tasks, addTask]);
 
   /** после добавления — новое пустое поле с тем же контекстом: в листе на том же месте, в списке — под делом */
   const commitAndContinue = useCallback((): boolean => {
@@ -172,10 +179,12 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       sectionId: draft.sectionId,
       prayerId: draft.prayerId,
       parentId: draft.parentId,
+      // подзадача повторяется вместе с делом, иначе завтра её под ним не будет
+      repeat: draft.parentId ? draft.repeat : undefined,
       anchor: draft.anchor,
       dayList: draft.dayList,
-      newRepeat: draft.newRepeat,
-      repeat: draft.newRepeat
+      todaySectionId: draft.todaySectionId,
+      todayBlock: draft.todayBlock
     };
     const start = (preset: Partial<TaskDraft>) => {
       presetRef.current = preset;

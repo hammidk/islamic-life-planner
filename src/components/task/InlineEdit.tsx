@@ -9,7 +9,7 @@ import { useLive } from '../../contexts/LiveDataContext';
 import { useOutsideTap } from '../../hooks/useOutsideTap';
 import { periodForTime } from '../../utils/prayer';
 import { taskAnchor } from '../../utils/planAnchors';
-import type { RepeatRule, Task } from '../../types';
+import type { Task } from '../../types';
 
 const fieldsOf = (task: Task): ComposerFields => ({
   title: task.title,
@@ -31,8 +31,6 @@ export interface EditPlace {
   day?: string;
   /** список идёт по времени */
   byTime: boolean;
-  /** повтор новых дел списка (раздел на «Сегодня») */
-  newRepeat?: RepeatRule;
 }
 
 /**
@@ -42,7 +40,7 @@ export interface EditPlace {
  */
 export function InlineEdit({ task, place }: {task: Task; /** нет — Enter только сохраняет («История») */place?: EditPlace;}) {
   const navigate = useNavigate();
-  const { updateTask } = useApp();
+  const { updateTask, blockPlacement } = useApp();
   const { stopEdit, continueAfter } = useQuickAdd();
   const { todayISO } = useLive();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -105,8 +103,11 @@ export function InlineEdit({ task, place }: {task: Task; /** нет — Enter т
       return;
     }
     const repeating = isRepeating(f);
-    const date = place.day ? f.date || repeating ? place.day : '' : repeating ? todayISO : f.date;
-    const anchor = !place.byTime ? undefined : f.time ? taskAnchor(task.id) : task.after;
+    // дело раздела «Сегодня» и закреплённое видно каждый день и без даты
+    const date = place.day && (task.todaySectionId || task.todayBlock) ? '' : place.day ? f.date || repeating ? place.day : '' : repeating ? todayISO : f.date;
+    // дело перенесли сегодня рукой — новое встаёт под ним, а не на его обычное место
+    const moved = Boolean(place.day && blockPlacement[place.day]?.[taskAnchor(task.id)]);
+    const anchor = !place.byTime ? undefined : f.time || moved ? taskAnchor(task.id) : task.after;
     continueAfter(
       {
         sphere: f.sphere,
@@ -114,10 +115,11 @@ export function InlineEdit({ task, place }: {task: Task; /** нет — Enter т
         date,
         prayerId: task.prayerId,
         parentId: task.parentId,
+        repeat: task.parentId && !task.prayerId ? f.repeat : undefined,
         anchor,
         dayList: place.byTime,
-        repeat: place.newRepeat,
-        newRepeat: place.newRepeat,
+        todaySectionId: task.todaySectionId,
+        todayBlock: task.todayBlock,
         after: { id: task.id, following: place.following }
       },
       save

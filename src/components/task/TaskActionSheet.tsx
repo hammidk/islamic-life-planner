@@ -9,11 +9,14 @@ import {
   CornerUpLeftIcon,
   FolderInputIcon,
   MoonStarIcon,
+  PinIcon,
+  SunIcon,
   Maximize2Icon,
   Trash2Icon } from
 'lucide-react';
 import { BottomSheet } from '../BottomSheet';
 import { SheetOption } from './SheetOption';
+import { TodayPicker } from './TodayPicker';
 import { ParentPicker } from './ParentPicker';
 import { SphereIcon } from '../SphereIcon';
 import { useApp } from '../../contexts/AppContext';
@@ -24,10 +27,12 @@ import { useTaskDelete } from '../../hooks/useTaskDelete';
 import { useTaskTree } from '../../hooks/useTaskTree';
 import { useSpheres } from '../../hooks/useSpheres';
 import { isDoneOn, isSkippedOn } from '../../utils/occurrence';
+import { sphereSections } from '../../utils/sectionPlacement';
+import { canPin, todaySectionOf, togglePin } from '../../utils/todayPlace';
 import { formatTaskDate, quickDates } from '../../utils/taskOptions';
 import type { Task } from '../../types';
 
-type View = 'main' | 'date' | 'move' | 'parent' | 'prayer';
+type View = 'main' | 'date' | 'move' | 'today' | 'parent' | 'prayer';
 
 interface TaskActionSheetProps {
   task: Task | null;
@@ -39,6 +44,7 @@ interface TaskActionSheetProps {
 const titles: Record<Exclude<View, 'main'>, string> = {
   date: 'Дата завершения',
   move: 'Переместить в список',
+  today: 'Добавить на «Сегодня»',
   parent: 'Сделать подзадачей',
   prayer: 'Привязка к намазу'
 };
@@ -166,6 +172,25 @@ export function TaskActionSheet({ task, onClose, day }: TaskActionSheetProps) {
             hint={sphere?.name}
             chevron
             onClick={() => setView('move')} />
+
+          {t.prayerId ? null :
+          <ActionRow
+            icon={<SunIcon className={iconClass} strokeWidth={1.8} />}
+            label="Добавить на «Сегодня»"
+            hint={todaySectionOf(t, sections)?.title}
+            chevron
+            onClick={() => setView('today')} />
+          }
+
+          {canPin(t, sections) ?
+          <ActionRow
+            icon={<PinIcon className={iconClass} strokeWidth={1.8} fill={t.todayBlock ? 'currentColor' : 'none'} />}
+            label={t.todayBlock ? 'Не показывать на «Сегодня»' : 'Показывать на «Сегодня»'}
+            onClick={() => {
+              updateTask(t.id, togglePin(t));
+              onClose();
+            }} /> :
+          null}
           
  <ActionRow
             icon={<MoonStarIcon className={iconClass} strokeWidth={1.8} />}
@@ -255,7 +280,7 @@ export function TaskActionSheet({ task, onClose, day }: TaskActionSheetProps) {
       <div className="-mx-3">
         {spheres.map((s) => {
         // у «Прочее» своих разделов нет, но разделы удалённых сфер переезжают в него
-        const own = sections.filter((sec) => sec.sphere === s.id);
+        const own = sphereSections(sections, s.id);
         const move = (sectionId?: string) => {
           updateTask(t.id, { sphere: s.id, sectionId, parentId: undefined });
           onClose();
@@ -309,6 +334,8 @@ export function TaskActionSheet({ task, onClose, day }: TaskActionSheetProps) {
       renderDate(live) :
       view === 'move' ?
       renderMove(live) :
+      view === 'today' ?
+      <>{back}<TodayPicker task={live} onDone={onClose} /></> :
       view === 'prayer' ?
       renderPrayer(live) :
       renderParent(live) :

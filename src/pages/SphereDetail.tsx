@@ -13,6 +13,7 @@ import { useInlineCreateHost, useQuickAdd } from '../contexts/QuickAddContext';
 import { InlineCreate } from '../components/task/InlineCreate';
 import { useSpheres } from '../hooks/useSpheres';
 import { compareOrder } from '../utils/taskOptions';
+import { sphereSections } from '../utils/sectionPlacement';
 import { formatDuration } from '../utils/prayer';
 import type { SphereId, Task } from '../types';
 
@@ -57,10 +58,10 @@ export function SphereDetail() {
 
   /** «Прочее» — без своих новых разделов; разделы удалённых сфер в нём остаются */
   const isOther = sphere.id === 'other';
-  const sphereSections = sections.filter((s) => s.sphere === sphere.id);
-  const sectionIds = new Set(sphereSections.map((s) => s.id));
+  const ownSections = sphereSections(sections, sphere.id);
+  const sectionIds = new Set(ownSections.map((s) => s.id));
   const unsectioned = topLevel.filter((t) => !t.sectionId || !sectionIds.has(t.sectionId));
-  const onMove = sphereSections.length > 0 ? setMoving : null;
+  const onMove = ownSections.length > 0 ? setMoving : null;
 
   const quickAdd = (title: string, sectionId?: string) =>
   addTask({ title, sphere: sphere.id, sectionId });
@@ -70,9 +71,9 @@ export function SphereDetail() {
       <SubHeader
         title={sphere.name}
         subtitle={
-        isOther && sphereSections.length === 0 ?
+        isOther && ownSections.length === 0 ?
         `${sphereTasks.length} дел` :
-        `${sphereTasks.length} дел · ${sphereSections.length} разделов`
+        `${sphereTasks.length} дел · ${ownSections.length} разделов`
         }
         action={
         custom ?
@@ -147,7 +148,7 @@ export function SphereDetail() {
 
       <div className="space-y-6">
         {/* сначала разделы, ниже — дела без раздела */}
-        {sphereSections.map((section) =>
+        {ownSections.map((section) =>
         <SectionBlock
           key={section.id}
           title={section.title}
@@ -162,7 +163,7 @@ export function SphereDetail() {
 
         )}
 
-        {unsectioned.length > 0 || sphereSections.length === 0 ?
+        {unsectioned.length > 0 || ownSections.length === 0 ?
         <SectionBlock
           tasks={unsectioned}
           subtasksOf={subtasksOf}
@@ -195,7 +196,7 @@ export function SphereDetail() {
               setMoving(null);
             }} />
           
-          {sphereSections.map((section) =>
+          {ownSections.map((section) =>
           <SheetOption
             key={section.id}
             label={section.title}

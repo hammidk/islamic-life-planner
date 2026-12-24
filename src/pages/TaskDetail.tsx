@@ -2,7 +2,6 @@ import React from 'react';
 import { useParams } from 'react-router-dom';
 import { CheckIcon, CornerDownRightIcon, XIcon } from 'lucide-react';
 import { Shell, SubHeader } from '../components/Shell';
-import { Checklist } from '../components/Checklist';
 import { TaskDetailForm } from '../components/task/TaskDetailForm';
 import { useApp } from '../contexts/AppContext';
 import { useLive } from '../contexts/LiveDataContext';
@@ -15,7 +14,7 @@ export function TaskDetail() {
   const { id } = useParams();
   const back = useBack();
   const { todayISO } = useLive();
-  const { tasks, goals, checklists, toggleTask, setSkipped, setTaskStatus, updateTask, getSphere } = useApp();
+  const { tasks, goals, toggleTask, setSkipped, setTaskStatus, updateTask, getSphere } = useApp();
 
   const task = tasks.find((t) => t.id === id);
 
@@ -32,7 +31,6 @@ export function TaskDetail() {
   goals.find((g) => g.id === task.parentId) ?? tasks.find((t) => t.id === task.parentId);
   const done = isDoneOn(task, todayISO);
   const skipped = !done && isSkippedOn(task, todayISO);
-  const checklistCount = (checklists[task.id] ?? []).length;
 
   return (
     <Shell>
@@ -74,6 +72,7 @@ export function TaskDetail() {
       </div>
 
       <TaskDetailForm
+        task={task}
         fields={{
           description: task.description ?? '',
           link: task.link ?? '',
@@ -110,9 +109,7 @@ export function TaskDetail() {
           if ('intention' in patch) next.intention = patch.intention || undefined;
           if ('result' in patch) next.result = patch.result || undefined;
           updateTask(task.id, next);
-        }}
-        checklistCount={checklistCount}
-        checklist={<Checklist targetId={task.id} />} />
+        }} />
       
 
       <div className="mt-6 flex gap-2.5">

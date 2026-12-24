@@ -20,6 +20,7 @@ import { isPrayerId } from '../data/appData';
 
 /** сколько дней хранить отметки «Завершения дня» */
 const DAY_END_KEEP_DAYS = 60;
+import { migrateTaskChecklists } from './checklistMigration';
 import { migratePrayerItems } from './prayerMigration';
 import { normalizePrayerHabits } from './prayerHabits';
 
@@ -148,15 +149,18 @@ function normalizeSection(section: Section): Section {
 }
 
 /** Защищает приложение от повреждённых или неполных данных */
-/** Чтение данных: нормализация, однократная миграция пунктов намазов в задачи, дела намазов — ежедневные */
+/** Чтение данных: нормализация, пункты намазов — задачи, пункты дел — подзадачи, дела намазов — ежедневные */
 export function normalize(raw: unknown): UserSnapshot | null {
   const snap = normalizeRaw(raw);
-  return snap ? normalizePrayerHabits(migratePrayerItems(snap, todayISO()), todayISO()) : null;
+  if (!snap) return null;
+  const { converted: _converted, ...migrated } = migrateTaskChecklists(migratePrayerItems(snap, todayISO()), todayISO());
+  return normalizePrayerHabits(migrated, todayISO());
 }
 
 function normalizeRaw(raw: unknown): UserSnapshot | null {
   if (!isRecord(raw)) return null;
   const sections = arr<Section>(raw.sections).filter((s) => s && s.id !== LEGACY_OTHER_SECTION).map(normalizeSection);
+  const onToday = new Set(sections.filter((s) => s.today).map((s) => s.id));
   const tasks = arr<Task>(raw.tasks).
   filter((t) => isRecord(t) && typeof t.id === 'string').
   map((t) => {
@@ -170,6 +174,19 @@ function normalizeRaw(raw: unknown): UserSnapshot | null {
     if ('prayerId' in next && !isPrayerId(next.prayerId)) {
       next = { ...next };
       delete next.prayerId;
+    }
+    if ('todaySectionId' in next && typeof next.todaySectionId !== 'string') {
+      next = { ...next };
+      delete next.todaySectionId;
+    }
+    // раньше дело раздела «Сегодня» хранило его в sectionId — теперь это отдельное поле
+    if (next.sectionId && onToday.has(next.sectionId)) {
+      next = { ...next, todaySectionId: next.todaySectionId ?? next.sectionId };
+      delete next.sectionId;
+    }
+    if ('todayBlock' in next && (next.todayBlock !== 'rizq' && next.todayBlock !== 'other' || next.todaySectionId || next.prayerId)) {
+      next = { ...next };
+      delete next.todayBlock;
     }
     if ('after' in next && typeof next.after !== 'string') {
       next = { ...next };

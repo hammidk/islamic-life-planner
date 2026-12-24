@@ -1,5 +1,4 @@
 import { isOpenOn, isPending, isRepeating } from './occurrence';
-import { planItemId } from './blockPlacement';
 import { spotAfter, taskAnchor } from './planAnchors';
 import type { PlanItem, PlanWindow } from './todayPlan';
 import type { Section, Task } from '../types';
@@ -15,11 +14,14 @@ export type LayerWindow = Omit<PlanWindow, 'items'> & {items: (PlanItem | Sectio
 /** разделы, которые показываются на «Сегодня» */
 export const todaySections = (sections: Section[]) => sections.filter((s) => s.today);
 
+/** разделы сфер: раздел «Сегодня» живёт только на «Сегодня» */
+export const sphereSections = (sections: Section[], sphere: string) => sections.filter((s) => s.sphere === sphere && !s.today);
+
 /** Дела раздела на «Сегодня»: открытые независимо от даты, повторяющиеся — если есть в этот день */
 export const sectionTasksOn = (tasks: Task[], sectionId: string, day: string): Task[] =>
 tasks.filter(
   (t) =>
-  t.sectionId === sectionId && !t.prayerId && (isRepeating(t) ? isOpenOn(t, day) : isPending(t))
+  t.todaySectionId === sectionId && !t.prayerId && (isRepeating(t) ? isOpenOn(t, day) : isPending(t))
 );
 
 /**
@@ -47,12 +49,6 @@ export interface SectionSpot {
   afterSection?: string;
 }
 
-/** Элементы расписания на экране сверху вниз; «Свободно» опорой не бывает */
-export const layerOrder = (layers: LayerWindow[]): string[] =>
-layers.flatMap((w) =>
-w.items.filter((i) => i.kind !== 'free').map((i) => i.kind === 'section' ? sectionItemId(i.section.id) : planItemId(w.id, i))
-);
-
 /** Место раздела, который поставили сразу после элементов above (сверху вниз, без самого раздела) */
 export function spotBelow(above: string[], sections: Section[], tasks: Task[]): SectionSpot {
   for (let i = above.length - 1; i >= 0; i -= 1) {
@@ -78,18 +74,3 @@ export function placeSectionIn(sections: Section[], id: string, spot: SectionSpo
   return [...rest.slice(0, at), { ...section, today: { afterId: spot.afterId } }, ...rest.slice(at)];
 }
 
-/** «Поднять»/«Опустить»: ближайшее место, где раздел действительно окажется выше или ниже; undefined — некуда */
-export function shiftSection(plan: PlanWindow[], sections: Section[], tasks: Task[], id: string, dir: 'up' | 'down'): SectionSpot | undefined {
-  const own = sectionItemId(id);
-  const order = layerOrder(applySectionPlacement(plan, sections, tasks));
-  const from = order.indexOf(own);
-  if (from === -1) return undefined;
-  const rest = order.filter((x) => x !== own);
-  const step = dir === 'up' ? -1 : 1;
-  for (let k = from + step; k >= 0 && k <= rest.length; k += step) {
-    const spot = spotBelow(rest.slice(0, k), sections, tasks);
-    const to = layerOrder(applySectionPlacement(plan, placeSectionIn(sections, id, spot), tasks)).indexOf(own);
-    if ((to - from) * step > 0) return spot;
-  }
-  return undefined;
-}

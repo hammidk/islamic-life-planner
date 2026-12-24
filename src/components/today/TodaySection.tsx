@@ -12,10 +12,7 @@ import { clickSuppressed } from '../../utils/dragState';
 import { sectionItemId } from '../../utils/sectionPlacement';
 import { isSubmitEnter } from '../../utils/keyboard';
 import { usePersistentFlag } from '../../utils/localPrefs';
-import type { RepeatRule, Section, Task } from '../../types';
-
-/** дела, созданные в разделе на «Сегодня», — привычки: по умолчанию каждый день */
-export const SECTION_REPEAT: RepeatRule = { kind: 'daily' };
+import type { Section, Task } from '../../types';
 
 interface TodaySectionProps {
   section: Section;
@@ -56,7 +53,7 @@ export function TodaySection({ section, tasks, day, onUp, onDown }: TodaySection
   };
 
   const remove = async () => {
-    if (await askConfirm(`Удалить раздел «${title}»? Дела останутся в «Прочем»`)) removeSection(section.id);
+    if (await askConfirm(`Удалить раздел «${title}»? Дела останутся в своих сферах`)) removeSection(section.id);
   };
 
   return (
@@ -151,12 +148,12 @@ export function TodaySection({ section, tasks, day, onUp, onDown }: TodaySection
       {!collapsed ?
       <div className="rounded-card border border-line bg-surface px-4 shadow-card">
           {tasks.length > 0 ?
-        <DayTaskList tasks={tasks} divider="divide-line" showDate={false} day={day} hideDone newRepeat={SECTION_REPEAT} /> :
+        <DayTaskList tasks={tasks} divider="divide-line" showDate={false} day={day} hideDone /> :
         null}
           <div className={tasks.length > 0 ? 'border-t border-line' : ''}>
             <QuickAddRow
             placeholder={`Дело в «${title}»`}
-            onAdd={(t) => addTask({ title: t, sphere: section.sphere, sectionId: section.id, date: day, repeat: SECTION_REPEAT })} />
+            onAdd={(t) => addTask({ title: t, sphere: 'other', todaySectionId: section.id })} />
           </div>
         </div> :
       null}
