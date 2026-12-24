@@ -131,7 +131,7 @@ function groupHistory(items: HistoryItem[]): (Exclude<HistoryItem, {kind: 'task'
 }
 
 /**
- * «История · N» внизу «Сегодня»: намазы, дела и целиком выполненные разделы. Свёрнута
+ * «История · N» внизу «Сегодня»: намазы со своими привычками, дела и целиком выполненные разделы. Свёрнута
  * по умолчанию; снятие отметки возвращает намаз, дело или раздел на своё место.
  */
 function HistoryBlock({
@@ -152,8 +152,8 @@ function HistoryBlock({
   React.useEffect(() => {
     if (forceOpen) setOpen(true);
   }, [forceOpen]);
-  const list = (tasks: Task[]) =>
-  <DayTaskList tasks={tasks} divider="divide-line" surface="bg-canvas" showDate={false} day={day} noInsert />;
+  const list = (tasks: Task[], hidePrayer = false) =>
+  <DayTaskList tasks={tasks} hidePrayer={hidePrayer} divider="divide-line" surface="bg-canvas" showDate={false} day={day} noInsert />;
 
   return (
     <section className="mt-6">
@@ -174,7 +174,16 @@ function HistoryBlock({
       <div className="divide-y divide-line opacity-70">
           {groupHistory(items).map((item) =>
         item.kind === 'prayer' ?
-        <HistoryDoneRow key={item.id} label={item.name} time={item.timeLabel} onUndo={() => onUndoPrayer(item.id)} /> :
+        <div key={item.id} role="group" aria-label={`Намаз «${item.name}»`}>
+                {item.done ?
+          <HistoryDoneRow label={item.name} time={item.timeLabel} onUndo={() => onUndoPrayer(item.id)} /> :
+          // намаз не отмечен — только заголовок, чтобы было видно, чьи это привычки
+          <p className="truncate py-3 text-[15px] text-muted">
+                    {item.timeLabel ? <span className="tabular-nums">{item.timeLabel} </span> : null}
+                    {item.name}
+                  </p>}
+                {item.tasks.length > 0 ? <div className="pl-[35px]">{list(item.tasks, true)}</div> : null}
+              </div> :
         item.kind === 'dayEnd' ?
         <HistoryDoneRow key="dayEnd" label="Завершение дня" onUndo={onUndoDayEnd} /> :
         item.kind === 'section' ?
@@ -327,7 +336,7 @@ function TodayView({ date }: {date: string;}) {
   });
   /** «История»: выполненные намазы (их блоки скрыты из расписания), дела и целые разделы — в порядке расписания */
   const history = sortHistory(
-    dayHistory({ tasks, sections, day: date, prayers: layers.filter((w) => w.prayerDone), dayEnd }),
+    dayHistory({ tasks, sections, day: date, prayers: layers, dayEnd }),
     layers,
     tasks,
     sections

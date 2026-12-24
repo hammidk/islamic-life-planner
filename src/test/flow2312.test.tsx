@@ -48,7 +48,8 @@ it('сценарий 23.12 целиком: привычка Фаджра наз�
   ['Уборка', 'Кухня', 'Окна'].forEach((t) => expect(by(t).status).toBe('done'));
 
   const toggle = screen.getByRole('button', { name: /История/ });
-  expect(toggle.textContent).toContain('История · 8');
+  // намаз со своими привычками — один элемент
+  expect(toggle.textContent).toContain('История · 7');
   await user.click(toggle);
   const block = toggle.closest('section')!;
   const names = Array.from(block.querySelectorAll('[aria-label^="Отменить выполнение"], [aria-label^="Вернуть дело"]')).map((b) => b.getAttribute('aria-label')!.replace('Отменить выполнение: ', ''));

@@ -1,3 +1,4 @@
+import { PRAYER_IDS, prayerName } from '../data/appData';
 import { isDoneOn, isOpenOn, isRepeating, isSkippedOn, occursOn } from './occurrence';
 import { sectionTasksOn, todaySections } from './sectionPlacement';
 import { compareOrder } from './taskOptions';
@@ -23,7 +24,8 @@ export function closedOn(tasks: Task[], day: string): Task[] {
 
 /** Элемент «Истории» дня: раздел со всеми делами — один элемент, подзадачи — внутри своего дела */
 export type HistoryItem =
-{kind: 'prayer';id: string;name: string;timeLabel: string;} |
+/** намаз и закрытые привычки его блока (с подзадачами); done — отмечен ли сам намаз */
+{kind: 'prayer';id: string;name: string;timeLabel: string;done: boolean;tasks: Task[];} |
 {kind: 'dayEnd';} |
 {kind: 'section';section: Section;tasks: Task[];} |
 {kind: 'task';task: Task;children: Task[];};
@@ -46,23 +48,34 @@ interface DayHistoryInput {
   tasks: Task[];
   sections: Section[];
   day: string;
-  prayers: {id: string;name: string;timeLabel: string;}[];
+  /** все намазы дня; времена неизвестны — пусто */
+  prayers: {id: string;name: string;timeLabel: string;prayerDone: boolean;}[];
   dayEnd: boolean;
 }
 
-/** Всё закрытое за день: намазы, «Завершение дня», разделы целиком и отдельные дела */
+/**
+ * Всё закрытое за день: намазы с их привычками, «Завершение дня», разделы целиком и отдельные дела.
+ * Намаз не отмечен, а привычки выполнены — он всё равно есть, как заголовок группы.
+ */
 export function dayHistory({ tasks, sections, day, prayers, dayEnd }: DayHistoryInput): HistoryItem[] {
   const closed = closedOn(tasks, day).sort(compareOrder);
   const whole = closedSections(tasks, sections, day);
   const nodes = buildTaskTree(closed, tasks);
   const sectionOf = (t: Task) => t.prayerId ? undefined : whole.find((s) => s.id === t.todaySectionId);
+  const habitsOf = (id: string) => nodes.filter((n) => n.task.prayerId === id).flatMap((n) => [n.task, ...n.children]);
+  const all = [
+  ...prayers,
+  ...PRAYER_IDS.filter((id) => !prayers.some((p) => p.id === id)).map((id) => ({ id, name: prayerName(id), timeLabel: '', prayerDone: false }))];
+
   return [
-  ...prayers.map((p) => ({ kind: 'prayer' as const, id: p.id, name: p.name, timeLabel: p.timeLabel })),
+  ...all.
+  map((p) => ({ kind: 'prayer' as const, id: p.id, name: p.name, timeLabel: p.timeLabel, done: p.prayerDone, tasks: habitsOf(p.id) })).
+  filter((p) => p.done || p.tasks.length > 0),
   ...(dayEnd ? [{ kind: 'dayEnd' as const }] : []),
   ...whole.map((section) => ({
     kind: 'section' as const,
     section,
     tasks: nodes.filter((n) => sectionOf(n.task) === section).flatMap((n) => [n.task, ...n.children])
   })),
-  ...nodes.filter((n) => !sectionOf(n.task)).map((n) => ({ kind: 'task' as const, task: n.task, children: n.children }))];
+  ...nodes.filter((n) => !n.task.prayerId && !sectionOf(n.task)).map((n) => ({ kind: 'task' as const, task: n.task, children: n.children }))];
 }
