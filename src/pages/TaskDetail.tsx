@@ -74,6 +74,7 @@ export function TaskDetail() {
       </div>
 
       <TaskDetailForm
+        task={task}
         fields={{
           description: task.description ?? '',
           link: task.link ?? '',

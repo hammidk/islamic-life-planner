@@ -252,7 +252,7 @@ function TodayView({ date }: {date: string;}) {
   const timed = dayTasks.filter((t) => t.time && !isSkippedOn(t, date));
   /** дела разделов «Сегодня» живут только в своём разделе (дело со временем занимает время, как и раньше) */
   const sectionIds = new Set(todaySections(sections).map((s) => s.id));
-  const outside = tasks.filter((t) => !t.sectionId || !sectionIds.has(t.sectionId));
+  const outside = tasks.filter((t) => !t.todaySectionId || !sectionIds.has(t.todaySectionId));
   /** разделы, где на сегодня всё выполнено, уходят в «Историю»; остальные стоят в расписании */
   const finished = new Set(closedSections(tasks, sections, date).map((s) => s.id));
   const shown = sections.filter((s) => !finished.has(s.id));
@@ -292,7 +292,7 @@ function TodayView({ date }: {date: string;}) {
   ).
   sort(compareOrder);
 
-  const openToday = openForDay(tasks, date, sectionIds).sort((a, b) =>
+  const openToday = openForDay(outside, date).sort((a, b) =>
   a.time && b.time ? byTime(a, b) : a.time ? -1 : b.time ? 1 : compareOrder(a, b));
 
   const order = plan ? flattenPlan(plan) : [];
@@ -438,7 +438,14 @@ function TodayView({ date }: {date: string;}) {
       {clear ? null : status === 'error' ?
       <div className="mt-3">
           <PrayerTimesError />
-          {/* расписания нет, но дела дня остаются на экране */}
+          {/* расписания нет, но разделы и дела дня остаются на экране */}
+          <BlockDragLayer onDrop={() => {}} sections={sections} onDropSection={() => {}}>
+            <div className="mt-4">
+              {shown.filter((s) => s.today).map((s) =>
+            <TodaySection key={s.id} section={s} tasks={sectionTasksOn(tasks, s.id, date).sort(compareOrder)} day={date} />
+            )}
+            </div>
+          </BlockDragLayer>
           {openToday.length > 0 ?
         <div className="mt-4">
               <DayTaskList tasks={openToday} divider="divide-line" surface="bg-canvas" showDate={false} sphereColor day={date} byTime hideDone />

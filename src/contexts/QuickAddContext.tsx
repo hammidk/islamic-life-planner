@@ -148,6 +148,7 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       duration: Number(draft.duration) || undefined,
       sphere: draft.sphere,
       sectionId: draft.sectionId || undefined,
+      todaySectionId: draft.todaySectionId,
       reminder: draft.reminder,
       notify: Boolean(draft.reminder),
       repeat: draft.repeat,
@@ -174,8 +175,7 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       parentId: draft.parentId,
       anchor: draft.anchor,
       dayList: draft.dayList,
-      newRepeat: draft.newRepeat,
-      repeat: draft.newRepeat
+      todaySectionId: draft.todaySectionId
     };
     const start = (preset: Partial<TaskDraft>) => {
       presetRef.current = preset;

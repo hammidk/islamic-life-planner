@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { appState, makeTask, renderApp } from './renderApp';
 import { TEST_TODAY, setTestDay } from './setup';
@@ -9,7 +9,7 @@ import type { Section, Task } from '../types';
 const DAILY = { kind: 'daily' as const };
 const sec: Section = { id: 's', sphere: 'other', title: 'Утро', today: { afterId: 'prayer:dhuhr' } };
 const inS = (title: string, patch: Partial<Task> = {}) =>
-makeTask(title, { id: title, sectionId: 's', date: TEST_TODAY, repeat: DAILY, ...patch });
+makeTask(title, { id: title, todaySectionId: 's', date: TEST_TODAY, repeat: DAILY, ...patch });
 
 const region = () => screen.queryByRole('region', { name: 'Утро' });
 const historyGroup = () => screen.queryByRole('group', { name: 'Раздел «Утро»' });
@@ -54,15 +54,17 @@ describe('раздел «Сегодня» уходит в «Историю»', (
     expect(screen.queryByRole('button', { name: /История/ })).toBeNull();
   });
 
-  it('новое дело в раздел (со страницы сферы) возвращает его; завтра ежедневные дела снова открыты', async () => {
+  it('дело, добавленное в раздел из сферы, возвращает его; завтра ежедневные дела снова открыты', async () => {
     const user = userEvent.setup();
     const tasks = [inS('Вода', { doneDates: [TEST_TODAY] })];
     const view = renderApp('/today', { sections: [sec], tasks });
     expect(region()).toBeNull();
     view.unmount();
 
-    const page = renderApp('/sphere/other/section/s', { sections: [sec], tasks });
-    await user.type(screen.getAllByRole('textbox')[0], 'Новое{Enter}');
+    const page = renderApp('/sphere/health', { sections: [sec], tasks: [...tasks, makeTask('Новое', { sphere: 'health' })] });
+    fireEvent.contextMenu(screen.getByLabelText('Новое'));
+    await user.click(await screen.findByRole('button', { name: /Добавить на «Сегодня»/ }));
+    await user.click(await screen.findByRole('button', { name: 'Утро' }));
     const next = appState.tasks;
     expect(next.map((t) => t.title)).toContain('Новое');
     page.unmount();

@@ -10,6 +10,7 @@ import { blockDragId } from './BlockDragLayer';
 import { useApp } from '../../contexts/AppContext';
 import { useSpheres } from '../../hooks/useSpheres';
 import { fromMinutes } from '../../utils/prayer';
+import { sphereSections } from '../../utils/sectionPlacement';
 import { usePersistentFlag } from '../../utils/localPrefs';
 import type { Task } from '../../types';
 
@@ -107,7 +108,7 @@ export function TodaySphereList({
     disabled: !draggable
   });
 
-  const ownSections = sphereId === 'rizq' ? sections.filter((s) => s.sphere === 'rizq') : [];
+  const ownSections = sphereId === 'rizq' ? sphereSections(sections, 'rizq') : [];
   const sectionIds = new Set(ownSections.map((s) => s.id));
   const unsectioned = tasks.filter((t) => !t.sectionId || !sectionIds.has(t.sectionId));
 

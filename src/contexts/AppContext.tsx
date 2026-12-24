@@ -84,7 +84,7 @@ interface AppState {
   renameSection: (id: string, title: string) => void;
   /** переносит раздел по расписанию «Сегодня» */
   placeSection: (id: string, spot: SectionSpot) => void;
-  /** удаляет раздел; его дела остаются в сфере без раздела */
+  /** удаляет раздел; его дела остаются в своих сферах без раздела */
   removeSection: (id: string) => void;
   /** правка дела; перенос (сфера, раздел, намаз, дата) забирает подзадачи с собой */
   updateTask: (id: string, patch: Partial<Omit<Task, 'id'>>) => void;
@@ -349,7 +349,11 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
 
   const removeSection = useCallback((id: string) => {
     setSections((prev) => prev.filter((s) => s.id !== id));
-    setTasks((prev) => prev.map((t) => t.sectionId === id ? { ...t, sectionId: undefined } : t));
+    setTasks((prev) => prev.map((t) =>
+    t.sectionId === id || t.todaySectionId === id ?
+    { ...t, sectionId: t.sectionId === id ? undefined : t.sectionId, todaySectionId: t.todaySectionId === id ? undefined : t.todaySectionId } :
+    t
+    ));
   }, []);
 
   /** до Фаджра текущим считается Иша предыдущего дня, период — «после Иша» */
@@ -377,7 +381,8 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
       const sphere = task.sphere ?? 'other';
       const period = periodForTime(task.time, task.period ?? fallbackPeriodRef.current);
       // подзадача привычки — в том же блоке; всё, что привязано к намазу, повторяется каждый день
-      const prayerId = task.prayerId ?? (task.parentId ? prev.find((t) => t.id === task.parentId)?.prayerId : undefined);
+      const parent = task.parentId ? prev.find((t) => t.id === task.parentId) : undefined;
+      const prayerId = task.prayerId ?? parent?.prayerId;
       const repeat = prayerId ? HABIT_REPEAT : task.repeat;
       const created: Task = {
         order: Date.now(),
@@ -387,6 +392,8 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
         prayerId,
         repeat,
         sectionId: task.sectionId || undefined,
+        // подзадача стоит на «Сегодня» там же, где её дело
+        todaySectionId: task.todaySectionId ?? parent?.todaySectionId,
         // время или повтор без выбранной даты — дело начинается сегодня
         date: withDefaultDate({ date: task.date || undefined, time: task.time, repeat }, todayISO()).date,
         parallelGroup: group,

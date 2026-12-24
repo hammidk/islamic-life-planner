@@ -31,8 +31,8 @@ describe('sortHistory', () => {
   on('под Фаджром 2', { after: 'prayer:fajr', order: 7 }),
   on('под Фаджром 1', { after: 'prayer:fajr', order: 6 }),
   on('азкары Фаджра', { prayerId: 'fajr', order: 99 }),
-  on('в разделе', { sectionId: 's', order: 9 }),
-  on('в верхнем', { sectionId: 'top', order: 10 })];
+  on('в разделе', { todaySectionId: 's', order: 9 }),
+  on('в верхнем', { todaySectionId: 'top', order: 10 })];
 
   const sections: Section[] = [
   { id: 's', sphere: 'other', title: 'После Фаджра', today: { afterId: 'prayer:fajr' } },
@@ -51,9 +51,9 @@ describe('sortHistory', () => {
   it('опора ещё не выполнена — место то же; опора исчезла — дело к делам без времени, раздел в начало', () => {
     const open = [on('встреча', { time: '16:00', status: 'open' }), on('после встречи', { after: 'task:встреча' })];
     const sec: Section = { ...sections[0], today: { afterId: 'task:встреча' } };
-    const list = orderOf([...open, on('в разделе', { sectionId: 's' })], [sec]);
+    const list = orderOf([...open, on('в разделе', { todaySectionId: 's' })], [sec]);
     expect(list.slice(list.indexOf('Аср'), list.indexOf('Магриб') + 1)).toEqual(['Аср', 'после встречи', '[После Фаджра]', 'Магриб']);
-    const gone = orderOf([on('сирота', { after: 'task:нет' }), on('в разделе', { sectionId: 's' })], [{ ...sec, today: { afterId: 'task:нет' } }]);
+    const gone = orderOf([on('сирота', { after: 'task:нет' }), on('в разделе', { todaySectionId: 's' })], [{ ...sec, today: { afterId: 'task:нет' } }]);
     expect(gone[0]).toBe('[После Фаджра]');
     expect(gone.slice(-2)).toEqual(['сирота', 'Завершение дня']);
   });

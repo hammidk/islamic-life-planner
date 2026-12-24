@@ -157,6 +157,7 @@ export function normalize(raw: unknown): UserSnapshot | null {
 function normalizeRaw(raw: unknown): UserSnapshot | null {
   if (!isRecord(raw)) return null;
   const sections = arr<Section>(raw.sections).filter((s) => s && s.id !== LEGACY_OTHER_SECTION).map(normalizeSection);
+  const onToday = new Set(sections.filter((s) => s.today).map((s) => s.id));
   const tasks = arr<Task>(raw.tasks).
   filter((t) => isRecord(t) && typeof t.id === 'string').
   map((t) => {
@@ -170,6 +171,15 @@ function normalizeRaw(raw: unknown): UserSnapshot | null {
     if ('prayerId' in next && !isPrayerId(next.prayerId)) {
       next = { ...next };
       delete next.prayerId;
+    }
+    if ('todaySectionId' in next && typeof next.todaySectionId !== 'string') {
+      next = { ...next };
+      delete next.todaySectionId;
+    }
+    // раньше дело раздела «Сегодня» хранило его в sectionId — теперь это отдельное поле
+    if (next.sectionId && onToday.has(next.sectionId)) {
+      next = { ...next, todaySectionId: next.todaySectionId ?? next.sectionId };
+      delete next.sectionId;
     }
     if ('after' in next && typeof next.after !== 'string') {
       next = { ...next };

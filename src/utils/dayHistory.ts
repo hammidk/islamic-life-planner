@@ -35,7 +35,7 @@ export type HistoryItem =
 export function closedSections(tasks: Task[], sections: Section[], day: string): Section[] {
   const closed = closedOn(tasks, day);
   return todaySections(sections).filter((s) => {
-    const inside = new Set(tasks.filter((t) => t.sectionId === s.id && !t.prayerId).map((t) => t.id));
+    const inside = new Set(tasks.filter((t) => t.todaySectionId === s.id && !t.prayerId).map((t) => t.id));
     const openInside = sectionTasksOn(tasks, s.id, day).length > 0 ||
     tasks.some((t) => t.parentId && inside.has(t.parentId) && !inside.has(t.id) && isOpenOn(t, day));
     return !openInside && closed.some((t) => inside.has(t.id));
@@ -55,7 +55,7 @@ export function dayHistory({ tasks, sections, day, prayers, dayEnd }: DayHistory
   const closed = closedOn(tasks, day).sort(compareOrder);
   const whole = closedSections(tasks, sections, day);
   const nodes = buildTaskTree(closed, tasks);
-  const sectionOf = (t: Task) => t.prayerId ? undefined : whole.find((s) => s.id === t.sectionId);
+  const sectionOf = (t: Task) => t.prayerId ? undefined : whole.find((s) => s.id === t.todaySectionId);
   return [
   ...prayers.map((p) => ({ kind: 'prayer' as const, id: p.id, name: p.name, timeLabel: p.timeLabel })),
   ...(dayEnd ? [{ kind: 'dayEnd' as const }] : []),

@@ -18,7 +18,7 @@ export function SectionDetail() {
   useInlineCreateHost(id && sectionId ? { sphere: id as SphereId, sectionId } : {});
 
   const sphere = spheres.find((s) => s.id === id);
-  const section = sections.find((s) => s.id === sectionId && s.sphere === id);
+  const section = sections.find((s) => s.id === sectionId && s.sphere === id && !s.today);
 
   if (!sphere || !section) {
     return (

@@ -9,7 +9,7 @@ import { useLive } from '../../contexts/LiveDataContext';
 import { useOutsideTap } from '../../hooks/useOutsideTap';
 import { periodForTime } from '../../utils/prayer';
 import { taskAnchor } from '../../utils/planAnchors';
-import type { RepeatRule, Task } from '../../types';
+import type { Task } from '../../types';
 
 const fieldsOf = (task: Task): ComposerFields => ({
   title: task.title,
@@ -31,8 +31,6 @@ export interface EditPlace {
   day?: string;
   /** список идёт по времени */
   byTime: boolean;
-  /** повтор новых дел списка (раздел на «Сегодня») */
-  newRepeat?: RepeatRule;
 }
 
 /**
@@ -105,7 +103,8 @@ export function InlineEdit({ task, place }: {task: Task; /** нет — Enter т
       return;
     }
     const repeating = isRepeating(f);
-    const date = place.day ? f.date || repeating ? place.day : '' : repeating ? todayISO : f.date;
+    // дело раздела «Сегодня» видно каждый день и без даты
+    const date = place.day && task.todaySectionId ? '' : place.day ? f.date || repeating ? place.day : '' : repeating ? todayISO : f.date;
     const anchor = !place.byTime ? undefined : f.time ? taskAnchor(task.id) : task.after;
     continueAfter(
       {
@@ -116,8 +115,7 @@ export function InlineEdit({ task, place }: {task: Task; /** нет — Enter т
         parentId: task.parentId,
         anchor,
         dayList: place.byTime,
-        repeat: place.newRepeat,
-        newRepeat: place.newRepeat,
+        todaySectionId: task.todaySectionId,
         after: { id: task.id, following: place.following }
       },
       save

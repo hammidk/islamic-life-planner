@@ -15,11 +15,14 @@ export type LayerWindow = Omit<PlanWindow, 'items'> & {items: (PlanItem | Sectio
 /** разделы, которые показываются на «Сегодня» */
 export const todaySections = (sections: Section[]) => sections.filter((s) => s.today);
 
+/** разделы сфер: раздел «Сегодня» живёт только на «Сегодня» */
+export const sphereSections = (sections: Section[], sphere: string) => sections.filter((s) => s.sphere === sphere && !s.today);
+
 /** Дела раздела на «Сегодня»: открытые независимо от даты, повторяющиеся — если есть в этот день */
 export const sectionTasksOn = (tasks: Task[], sectionId: string, day: string): Task[] =>
 tasks.filter(
   (t) =>
-  t.sectionId === sectionId && !t.prayerId && (isRepeating(t) ? isOpenOn(t, day) : isPending(t))
+  t.todaySectionId === sectionId && !t.prayerId && (isRepeating(t) ? isOpenOn(t, day) : isPending(t))
 );
 
 /**

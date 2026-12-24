@@ -83,6 +83,7 @@ export function patchWithChildren(tasks: Task[], id: string, patch: Partial<Omit
     move.sphere = after.sphere;
     move.sectionId = after.sectionId;
   }
+  if (after.todaySectionId !== before.todaySectionId) move.todaySectionId = after.todaySectionId;
   if (after.prayerId !== before.prayerId) move.prayerId = after.prayerId;
   if (childAnchor(after) !== childAnchor(before)) move.after = childAnchor(after);
   const dated = after.date !== before.date;

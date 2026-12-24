@@ -65,7 +65,7 @@ export function sortHistory(items: HistoryItem[], plan: PlanWindow[], tasks: Tas
       const anchor = ofAnchor(task.after, seen);
       if (anchor) return [...anchor, TASK, order];
     }
-    const section = sections.find((s) => s.today && s.id === task.sectionId);
+    const section = sections.find((s) => s.today && s.id === task.todaySectionId);
     return section ? [...ofSection(section, seen), order] : null;
   };
 

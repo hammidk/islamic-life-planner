@@ -95,6 +95,11 @@ export interface Task {
   forToday?: boolean;
   /** раздел (проект) внутри сферы */
   sectionId?: string;
+  /**
+   * раздел «Сегодня» (Section.today), в котором стоит дело. Сфера и её раздел при этом свои:
+   * дело видно и там, и там
+   */
+  todaySectionId?: string;
   /** ручной порядок внутри списка (меньше — выше) */
   order?: number;
   /** устарело */

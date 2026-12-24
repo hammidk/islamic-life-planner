@@ -141,8 +141,8 @@ describe('«Не выполнено» на «Сегодня»', () => {
     const user = userEvent.setup();
     const sec: Section = { id: 's', sphere: 'other', title: 'Утро', today: { afterId: null } };
     renderApp('/today', { sections: [sec], tasks: [
-      makeTask('Вода', { sectionId: 's', date: TEST_TODAY, repeat: DAILY, doneDates: [TEST_TODAY] }),
-      makeTask('Бег', { sectionId: 's', date: TEST_TODAY, repeat: DAILY })] });
+      makeTask('Вода', { todaySectionId: 's', date: TEST_TODAY, repeat: DAILY, doneDates: [TEST_TODAY] }),
+      makeTask('Бег', { todaySectionId: 's', date: TEST_TODAY, repeat: DAILY })] });
     await swipeAnd('Бег', 'Не выполнено');
     expect(screen.queryByRole('region', { name: 'Утро' })).toBeNull();
     await user.click(screen.getByRole('button', { name: /История/ }));

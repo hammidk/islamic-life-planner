@@ -6,6 +6,7 @@ import {
   FolderIcon,
   LinkIcon,
   Repeat2Icon,
+  SunIcon,
   TimerIcon } from
 'lucide-react';
 import { TaskSheets } from './TaskSheets';
@@ -15,9 +16,11 @@ import { BottomSheet } from '../BottomSheet';
 import { SphereIcon } from '../SphereIcon';
 import { useApp } from '../../contexts/AppContext';
 import { HABIT_REPEAT } from '../../utils/prayerHabits';
+import { TodayPicker, useTodayHint } from './TodayPicker';
+import { sphereSections } from '../../utils/sectionPlacement';
 import { useSpheres } from '../../hooks/useSpheres';
 import { formatReminder, formatRepeat, formatTaskDate } from '../../utils/taskOptions';
-import type { Reminder, RepeatRule, SphereId } from '../../types';
+import type { Reminder, RepeatRule, SphereId, Task } from '../../types';
 
 export interface DetailFields {
   description: string;
@@ -52,6 +55,8 @@ Partial<{
 interface TaskDetailFormProps {
   fields: DetailFields;
   onChange: (patch: DetailPatch) => void;
+  /** созданное дело — строка «На «Сегодня»»; у черновика её нет */
+  task?: Task;
   /** подпункты: для черновика — локальные, для задачи — общие */
   checklist: React.ReactNode;
   /** число подпунктов для заголовка */
@@ -86,13 +91,32 @@ function Row({
 
 }
 
-export function TaskDetailForm({ fields, onChange, checklist, checklistCount }: TaskDetailFormProps) {
+/** «На «Сегодня»»: где дело стоит и выбор раздела; дела намазов живут в своём блоке */
+function TodayRow({ task }: {task: Task;}) {
+  const [open, setOpen] = useState(false);
+  const hint = useTodayHint(task);
+  return (
+    <>
+      <Row
+        icon={<SunIcon className="h-[17px] w-[17px]" strokeWidth={1.8} />}
+        label="На «Сегодня»"
+        value={hint}
+        onClick={() => setOpen(true)} />
+
+      <BottomSheet open={open} title="Добавить на «Сегодня»" onClose={() => setOpen(false)}>
+        <TodayPicker task={task} onDone={() => setOpen(false)} />
+      </BottomSheet>
+    </>);
+
+}
+
+export function TaskDetailForm({ fields, onChange, task, checklist, checklistCount }: TaskDetailFormProps) {
   const { sections } = useApp();
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [sectionSheet, setSectionSheet] = useState(false);
   const { getSphere } = useSpheres();
   const sphere = getSphere(fields.sphere);
-  const ownSections = sections.filter((s) => s.sphere === fields.sphere);
+  const ownSections = sphereSections(sections, fields.sphere);
   const section = ownSections.find((s) => s.id === fields.sectionId);
   const iconClass = 'h-[17px] w-[17px]';
 
@@ -176,6 +200,7 @@ export function TaskDetailForm({ fields, onChange, checklist, checklistCount }: 
           onClick={() => setSectionSheet(true)} /> :
 
         null}
+        {task && !task.prayerId ? <TodayRow task={task} /> : null}
       </div>
 
       <h2 className={sectionTitle}>

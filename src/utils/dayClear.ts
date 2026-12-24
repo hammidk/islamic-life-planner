@@ -14,7 +14,7 @@ export function openForDay(tasks: Task[], day: string, sectionIds: Set<string> =
     (t) =>
     isOpenOn(t, day) ||
     inTodayList(t) ||
-    Boolean(t.sectionId && sectionIds.has(t.sectionId)) && !t.prayerId && !isRepeating(t) && isPending(t)
+    Boolean(t.todaySectionId && sectionIds.has(t.todaySectionId)) && !t.prayerId && !isRepeating(t) && isPending(t)
   );
 }
 
