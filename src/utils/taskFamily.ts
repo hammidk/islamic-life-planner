@@ -62,6 +62,8 @@ function patchTask(task: Task, patch: Partial<Omit<Task, 'id'>>, today: string):
     next = { ...next };
     delete next.skippedDates;
   }
+  // сменили время — дело встаёт по нему, прежняя опора не нужна
+  if (next.time !== task.time && !('after' in patch) && next.after) next = { ...next, after: undefined };
   // отложенному («Перенести») дали новый день или время — оно снова в работе
   if (task.status === 'postponed' && !('status' in patch) && (next.date !== task.date || next.time !== task.time)) next = { ...next, status: 'open' };
   // блок сферы: закреплённое дело переехало из «Удела» в «Прочее» или обратно — вместе с закреплением

@@ -74,7 +74,7 @@ function NestedSection({
       </div>
       {!collapsed && tasks.length > 0 ?
       <div className="pl-[22px]">
-          <DayTaskList tasks={tasks} divider="divide-line" surface={surface} showDate={false} hideDone />
+          <DayTaskList tasks={tasks} divider="divide-line" surface={surface} showDate={false} hideDone free />
         </div> :
       null}
     </div>);
@@ -108,6 +108,7 @@ export function TodaySphereList({
   const creating = mode === 'inline' && inlineSlot === createSlot;
   const surface = slot ? RIZQ_SLOT_SURFACE : 'bg-canvas';
   const draggable = movable && !slot;
+
   const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({
     id: blockDragId(`list:${sphereId}`),
     disabled: !draggable
@@ -210,7 +211,7 @@ export function TodaySphereList({
 
         )}
           {unsectioned.length > 0 ?
-        <DayTaskList tasks={unsectioned} divider="divide-line" surface={surface} showDate={false} hideDone /> :
+        <DayTaskList tasks={unsectioned} divider="divide-line" surface={surface} showDate={false} hideDone free /> :
         null}
           {creating ?
         <div className="pt-2">

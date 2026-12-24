@@ -40,7 +40,7 @@ export interface EditPlace {
  */
 export function InlineEdit({ task, place }: {task: Task; /** нет — Enter только сохраняет («История») */place?: EditPlace;}) {
   const navigate = useNavigate();
-  const { updateTask } = useApp();
+  const { updateTask, blockPlacement } = useApp();
   const { stopEdit, continueAfter } = useQuickAdd();
   const { todayISO } = useLive();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -105,7 +105,9 @@ export function InlineEdit({ task, place }: {task: Task; /** нет — Enter т
     const repeating = isRepeating(f);
     // дело раздела «Сегодня» и закреплённое видно каждый день и без даты
     const date = place.day && (task.todaySectionId || task.todayBlock) ? '' : place.day ? f.date || repeating ? place.day : '' : repeating ? todayISO : f.date;
-    const anchor = !place.byTime ? undefined : f.time ? taskAnchor(task.id) : task.after;
+    // дело перенесли сегодня рукой — новое встаёт под ним, а не на его обычное место
+    const moved = Boolean(place.day && blockPlacement[place.day]?.[taskAnchor(task.id)]);
+    const anchor = !place.byTime ? undefined : f.time || moved ? taskAnchor(task.id) : task.after;
     continueAfter(
       {
         sphere: f.sphere,

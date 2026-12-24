@@ -22,6 +22,8 @@ interface DayTaskListProps {
   byTime?: boolean;
   /** Enter в правке только сохраняет («История») */
   noInsert?: boolean;
+  /** перенос по всему «Сегодня» (см. TaskList) */
+  free?: boolean;
 }
 
 /** Список дел дня (Сегодня, день, история): строки с раскрываемыми пунктами */
@@ -36,7 +38,8 @@ export function DayTaskList({
   hidePrayer = false,
   variant = 'default',
   byTime,
-  noInsert
+  noInsert,
+  free
 }: DayTaskListProps) {
   return (
     <TaskList
@@ -46,6 +49,7 @@ export function DayTaskList({
       day={day}
       byTime={byTime}
       noInsert={noInsert}
+      free={free}
       look={{ surface, showDate, sphereColor, checklist: variant !== 'prayer', hidePrayer, variant }} />);
 
 

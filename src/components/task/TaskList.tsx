@@ -6,6 +6,7 @@ import { TaskItem } from './TaskItem';
 import { InlineCreate } from './InlineCreate';
 import type { EditPlace } from './InlineEdit';
 import type { TaskItemLook } from './TaskItem';
+import { FreeList } from '../today/FreeList';
 import { TaskRow } from '../TaskRow';
 import { useApp } from '../../contexts/AppContext';
 import { useLive } from '../../contexts/LiveDataContext';
@@ -31,13 +32,15 @@ interface TaskListProps {
   byTime?: boolean;
   /** Enter в правке только сохраняет, новой строки нет («История») */
   noInsert?: boolean;
+  /** «Сегодня»: дела переносит общий BlockDragLayer — по всему расписанию, а не внутри списка */
+  free?: boolean;
 }
 
 /**
  * Список дел на любом экране: подзадачи под родителем (отступ 28 px, линия слева),
  * свайпы, долгое нажатие, перетаскивание (дело переезжает вместе с подзадачами).
  */
-export function TaskList({ tasks, look, divider = 'divide-line', hideDone = false, day, byTime = false, noInsert = false }: TaskListProps) {
+export function TaskList({ tasks, look, divider = 'divide-line', hideDone = false, day, byTime = false, noInsert = false, free = false }: TaskListProps) {
   const { tasks: all, toggleTask, setSkipped, reorderTasks } = useApp();
   const { indentTask, outdentTask, moveTaskUnder } = useTaskTree();
   const [completing, setCompleting] = useState<string[]>([]);
@@ -127,8 +130,9 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
       onIndent: () => indentTask(node.task.id, nodes[index - 1]?.task.id),
       onOutdent: node.parentTitle ? () => outdentTask(node.task.id) : undefined
     })}
-      {node.children.length > 0 && !drag.isDragging ?
-    <div className={`mb-1 ml-[11px] border-l pl-[17px] ${prayer ? 'border-white/25' : 'border-line'}`}>
+      {/* на «Сегодня» подзадачи дела в руке остаются бледными: иначе экран под пальцем сдвинется */}
+      {node.children.length > 0 && (free || !drag.isDragging) ?
+    <div className={`mb-1 ml-[11px] border-l pl-[17px] ${prayer ? 'border-white/25' : 'border-line'} ${drag.isDragging ? 'opacity-40' : ''}`}>
           <SortableList
         items={node.children}
         getId={(t) => t.id}
@@ -154,6 +158,15 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
 
   return (
     <>
+      {free ?
+      <FreeList
+        items={nodes}
+        getId={(n) => n.task.id}
+        extra={createBelow(topIds)}
+        className={`divide-y ${divider}`}
+        onMenu={(n) => setMenuTask(n.task)}
+        renderItem={(n, drag) => renderNode(n, nodes.indexOf(n), drag)} /> :
+
       <SortableList
         items={nodes}
         getId={(n) => n.task.id}
@@ -173,6 +186,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
           </div>
         }
         renderItem={(n, drag) => renderNode(n, nodes.indexOf(n), drag)} />
+      }
 
       <TaskActionSheet task={menuTask} day={listDay} onClose={() => setMenuTask(null)} />
     </>);

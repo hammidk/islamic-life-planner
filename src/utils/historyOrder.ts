@@ -33,7 +33,7 @@ const SECTION = 2;
  * своё время, стоящее под опорой — сразу за ней, без времени — перед «Завершением дня».
  * tasks и sections — все дела и разделы: опора может быть ещё не выполнена.
  */
-export function sortHistory(items: HistoryItem[], plan: PlanWindow[], tasks: Task[], sections: Section[]): HistoryItem[] {
+export function sortHistory(items: HistoryItem[], plan: Pick<PlanWindow, 'id' | 'start'>[], tasks: Task[], sections: Section[]): HistoryItem[] {
   const tasksById = new Map(tasks.map((t) => [t.id, t]));
   const dayStart = plan[0]?.start ?? 0;
 

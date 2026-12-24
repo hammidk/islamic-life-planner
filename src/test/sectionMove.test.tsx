@@ -3,9 +3,11 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { appState, makeTask, renderApp } from './renderApp';
 import { TEST_TODAY, setTestDay, testLive } from './setup';
+import { order } from './drag';
 import { wait } from './swipe';
 import { applyAnchors } from '../utils/planAnchors';
-import { applySectionPlacement, layerOrder, placeSectionIn, shiftSection, spotBelow } from '../utils/sectionPlacement';
+import { applySectionPlacement, placeSectionIn, spotBelow } from '../utils/sectionPlacement';
+import { unitOrder as layerOrder } from '../utils/manualOrder';
 import { buildTodayPlan } from '../utils/todayPlan';
 import { normalize } from '../utils/userData';
 import type { Section, Task } from '../types';
@@ -77,28 +79,6 @@ describe('applySectionPlacement', () => {
     expect(spotBelow(['free:fajr:500'], [], tasks)).toEqual({ afterId: null });
   });
 
-  it('«Опустить» до конца и «Поднять» до начала: каждый шаг двигает раздел, мимо ничего не застревает', () => {
-    const tasks = [on('а', { after: 'prayer:dhuhr' }), on('б', { after: 'prayer:dhuhr' }), on('встреча', { time: '16:00' })];
-    const plan = planOf(tasks);
-    let sections = [sec('m'), sec('n', 'prayer:asr')];
-    const pos = () => layerOrder(applySectionPlacement(plan, sections, tasks)).indexOf('section:m');
-    const last = layerOrder(applySectionPlacement(plan, sections, tasks)).length - 1;
-    const walk = (dir: 'up' | 'down') => {
-      const seen = [pos()];
-      for (let spot = shiftSection(plan, sections, tasks, 'm', dir); spot; spot = shiftSection(plan, sections, tasks, 'm', dir)) {
-        sections = placeSectionIn(sections, 'm', spot);
-        seen.push(pos());
-        expect(seen.length).toBeLessThan(50);
-      }
-      return seen;
-    };
-    const down = walk('down');
-    expect(down).toEqual([...down].sort((a, b) => a - b));
-    expect(down[down.length - 1]).toBe(last);
-    const up = walk('up');
-    expect(up).toEqual([...up].sort((a, b) => b - a));
-    expect(up[up.length - 1]).toBe(0);
-  });
 });
 
 describe('перенос на экране', () => {
@@ -184,6 +164,29 @@ describe('перенос на экране', () => {
     await open();
     await user.click(screen.getByRole('menuitemradio', { name: 'Поднять' }));
     expect(ids()[0]).toBe('section:m');
+  });
+
+  it('«Опустить» до конца и «Поднять» до начала: каждый шаг — ровно на один элемент, ничего не застревает', async () => {
+    const user = userEvent.setup();
+    renderApp('/today', { sections: [sec('m'), sec('n', 'prayer:asr')], tasks: [on('а', { after: 'prayer:dhuhr' }), on('б', { after: 'prayer:dhuhr' }), on('встреча', { time: '16:00' })] });
+    const pos = () => order().indexOf('section:m');
+    const last = order().length - 1;
+    const step = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: 'Меню раздела «m»' }));
+      const item = screen.queryByRole('menuitemradio', { name });
+      if (!item) return false;
+      await user.click(item);
+      return true;
+    };
+    for (let i = 1; i <= last; i += 1) {
+      expect(await step('Опустить')).toBe(true);
+      expect(pos()).toBe(i);
+    }
+    expect(await step('Опустить')).toBe(false);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Меню раздела «m»' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Поднять' }));
+    expect(pos()).toBe(last - 1);
   });
 
   it('опорное дело удалили — раздел остался в его окне', async () => {

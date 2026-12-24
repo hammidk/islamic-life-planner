@@ -21,7 +21,8 @@ import {
 import { HISTORY_DAYS, rollHabit, toggleHabitToday } from '../utils/habits';
 import { saveUserData } from '../utils/userData';
 import type { UserSnapshot } from '../utils/userData';
-import type { BlockPlacement, BlockSpot, MovableBlock } from '../utils/blockPlacement';
+import type { BlockPlacement, DayPlacement } from '../utils/blockPlacement';
+import { withoutTask } from '../utils/manualOrder';
 import { isDoneOn, occursOn, withDefaultDate } from '../utils/occurrence';
 import { HABIT_REPEAT } from '../utils/prayerHabits';
 import { patchWithChildren, setDoneWithChildren, setSkippedWithChildren } from '../utils/taskFamily';
@@ -114,10 +115,10 @@ interface AppState {
   sphereSlots: Partial<Record<SphereId, SphereSlot>>;
   /** null — убрать сферу из расписания */
   setSphereSlot: (sphere: SphereId, slot: SphereSlot | null) => void;
-  /** положение «Удела»/«Прочего» на «Сегодня» по датам */
+  /** ручной порядок «Сегодня» по датам */
   blockPlacement: BlockPlacement;
-  /** null — вернуть блок на автоматическое место */
-  setBlockPlacement: (date: string, sphere: MovableBlock, spot: BlockSpot | null) => void;
+  /** ручной порядок дня целиком; пустой — всё на обычных местах */
+  setBlockPlacement: (date: string, day: DayPlacement) => void;
   prayersDone: Record<string, boolean>;
   /** отметки намазов по датам: { 'YYYY-MM-DD': { fajr: true } } */
   prayersByDate: Record<string, Record<string, boolean>>;
@@ -409,6 +410,9 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
 
   const updateTask = useCallback((id: string, patch: Partial<Omit<Task, 'id'>>) => {
     setTasks((prev) => patchWithChildren(prev, id, patch, todayISO()));
+    // сменили время — ручное место на «Сегодня» больше не действует
+    const before = snapshotRef.current.tasks.find((t) => t.id === id);
+    if ('time' in patch && before && (patch.time || undefined) !== before.time) setBlockPlacementState((prev) => withoutTask(prev, id));
   }, []);
 
   const addChecklistItem = useCallback((targetId: string, title: string, afterId?: string): string => {
@@ -467,14 +471,10 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
     });
   }, []);
 
-  const setBlockPlacement = useCallback((date: string, sphere: MovableBlock, spot: BlockSpot | null) => {
+  const setBlockPlacement = useCallback((date: string, day: DayPlacement) => {
     setBlockPlacementState((prev) => {
-      const day = { ...(prev[date] ?? {}) };
-      if (spot) day[sphere] = spot;else
-      delete day[sphere];
-      const next = { ...prev };
-      if (Object.keys(day).length > 0) next[date] = day;else
-      delete next[date];
+      const next = { ...prev, [date]: day };
+      if (Object.keys(day).length === 0) delete next[date];
       return next;
     });
   }, []);
