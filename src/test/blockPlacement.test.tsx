@@ -8,7 +8,7 @@ import { swipe, wait } from './swipe';
 import { prunePlacement } from '../utils/blockPlacement';
 import type { DayPlacement } from '../utils/blockPlacement';
 import { applyManualOrder, moveInOrder, moveRange, placementFor, shiftInOrder, unitOrder } from '../utils/manualOrder';
-import { groupRects } from '../utils/dayDrag';
+import { groupRects, isArmed, nextHover } from '../utils/dayDrag';
 import type { LayerWindow } from '../utils/sectionPlacement';
 import { normalize } from '../utils/userData';
 import type { Task } from '../types';
@@ -126,7 +126,14 @@ describe('ручной порядок поверх расписания', () => 
   });
 });
 
-describe('строки под пальцем: чистый расчёт', () => {
+describe('палец над блоком: чистый расчёт', () => {
+  it('подсветка после 0,3 с на одном блоке; ушёл — отсчёт заново', () => {
+    const a = nextHover(null, 'list:other', 1000);
+    expect(isArmed(a, 1299)).toBe(false);
+    expect(isArmed(nextHover(a, 'list:other', 1200), 1300)).toBe(true);
+    expect(nextHover(a, undefined, 1200)).toBeNull();
+    expect(isArmed(nextHover(a, 'list:rizq', 1290), 1400)).toBe(false);
+  });
   it('подзадачи — часть строки дела', () => {
     const rects = [{ id: 'task:а', top: 0, bottom: 50 }, { id: 'task:а1', top: 50, bottom: 90 }, { id: 'task:б', top: 90, bottom: 140 }];
     expect(groupRects(rects, (id) => id === 'task:а1' ? 'task:а' : undefined)).toEqual([{ id: 'task:а', top: 0, bottom: 90 }, rects[2]]);
@@ -255,5 +262,77 @@ describe('перенос на экране «Сегодня»', () => {
     const titles = Array.from(document.querySelectorAll('[data-row-id]')).map((r) => r.getAttribute('aria-label'));
     expect(titles).toEqual(['почта', 'почта-1', 'почта-2', 'восемь', 'восемь-1', 'восемь-2']);
     expect(order().slice(order().indexOf('prayer:asr'))[1]).toBe('task:почта');
+  });
+});
+
+describe('дело и блоки «Прочее»/«Удел»', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await wait(420);
+  });
+  const armed = () => document.querySelector<HTMLElement>('[data-armed]')?.dataset.planId;
+  const data = () => ({ tasks: [own('хлеб'), at('восемь', '08:00'), at('восемь-а', '', { time: undefined, parentId: 'восемь' })] });
+
+  it('подержали над «Прочим» — подсветка, отпустили — внутри и закреплено; сфера и время прежние', async () => {
+    layout();
+    renderApp('/today', data());
+    const finger = await grabTask('восемь');
+    await finger.move(middleOf('list:other'));
+    expect(armed()).toBeUndefined();
+    await wait(330);
+    expect(armed()).toBe('list:other');
+    expect(document.querySelector('[data-drop-line]')).toBeNull();
+    // ушли — подсветка погасла, вернулись — снова отсчёт
+    await finger.move(bottomOf('prayer:maghrib'));
+    expect(armed()).toBeUndefined();
+    await finger.move(middleOf('list:other'));
+    expect(armed()).toBeUndefined();
+    await wait(330);
+    await finger.release();
+    expect(armed()).toBeUndefined();
+    expect(byId('восемь')).toMatchObject({ todayBlock: 'other', sphere: 'health', time: '08:00', date: TEST_TODAY });
+    expect(byId('восемь-а').todayBlock).toBe('other');
+    expect(inBlock('other').sort()).toEqual(['восемь', 'восемь-а', 'хлеб'].sort());
+    expect(order()).not.toContain('task:восемь');
+    expect(placed()).toEqual({});
+  });
+
+  it('быстро провели над блоком и отпустили в промежутке — просто место в расписании', async () => {
+    layout();
+    renderApp('/today', data());
+    const finger = await grabTask('восемь');
+    await finger.move(middleOf('list:other'), 60);
+    await finger.move(topOf('list:other') + 2, 20);
+    await finger.release();
+    expect(byId('восемь').todayBlock).toBeUndefined();
+    expect(order().slice(1, 4)).toEqual(['list:rizq', 'task:восемь', 'list:other']);
+  });
+
+  it('вытащили из блока — открепилось и стоит там, где отпустили; внутри блока — меняет порядок', async () => {
+    layout();
+    renderApp('/today', { tasks: [own('хлеб'), own('сахар'), own('соль')] });
+    let finger = await grabTask('соль');
+    await finger.move(topOf('task:хлеб') + 5);
+    await finger.release();
+    expect(inBlock('other')).toEqual(['соль', 'хлеб', 'сахар']);
+    expect(byId('соль').todayBlock).toBe('other');
+    await wait(420);
+    finger = await grabTask('хлеб');
+    await finger.move(bottomOf('prayer:asr') - 5);
+    await finger.release();
+    expect(inBlock('other')).toEqual(['соль', 'сахар']);
+    expect([byId('хлеб').todayBlock, byId('хлеб').date, byId('хлеб').sphere]).toEqual([undefined, TEST_TODAY, 'other']);
+    expect(order()[order().indexOf('prayer:asr') + 1]).toBe('task:хлеб');
+  });
+
+  it('из «Прочего» в «Удел»: подержать над другим блоком', async () => {
+    layout();
+    renderApp('/today', { tasks: [own('хлеб')] });
+    const finger = await grabTask('хлеб');
+    await finger.move(middleOf('list:rizq'), 340);
+    expect(armed()).toBe('list:rizq');
+    await finger.release();
+    expect(byId('хлеб')).toMatchObject({ todayBlock: 'rizq', sphere: 'other' });
+    expect(inBlock('rizq')).toEqual(['хлеб']);
   });
 });

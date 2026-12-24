@@ -8,7 +8,7 @@ import { InlineCreate } from '../task/InlineCreate';
 import { useQuickAdd } from '../../contexts/QuickAddContext';
 import { DayTaskList } from '../DayTaskList';
 import { SphereIcon } from '../SphereIcon';
-import { blockDragId } from './BlockDragLayer';
+import { blockDragId, useDayDrag } from './BlockDragLayer';
 import { useApp } from '../../contexts/AppContext';
 import { useSpheres } from '../../hooks/useSpheres';
 import { fromMinutes } from '../../utils/prayer';
@@ -108,7 +108,8 @@ export function TodaySphereList({
   const creating = mode === 'inline' && inlineSlot === createSlot;
   const surface = slot ? RIZQ_SLOT_SURFACE : 'bg-canvas';
   const draggable = movable && !slot;
-
+  /** дело подержали над блоком — он его примет */
+  const armed = useDayDrag().armed === `list:${sphereId}`;
   const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({
     id: blockDragId(`list:${sphereId}`),
     disabled: !draggable
@@ -128,9 +129,12 @@ export function TodaySphereList({
     <div
       ref={setNodeRef}
       data-plan-id={`list:${sphereId}`}
+      data-armed={armed || undefined}
       className={`relative transition-opacity duration-150 ${slot ? `-mx-5 px-5 ${RIZQ_SLOT_SURFACE}` : 'bg-canvas'} ${
       isDragging ? 'opacity-40' : ''}`
       }>
+      {/* рамка поверх строк: у них свой непрозрачный фон */}
+      {armed ? <span aria-hidden="true" className="pointer-events-none absolute -inset-x-1.5 inset-y-0 z-10 rounded-xl border-2 border-primary bg-primary/10" /> : null}
 
       <div
         ref={draggable ? setActivatorNodeRef : undefined}

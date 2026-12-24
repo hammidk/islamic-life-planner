@@ -20,11 +20,12 @@ import { BlockDragLayer } from '../components/today/BlockDragLayer';
 import type { DayDrop } from '../components/today/BlockDragLayer';
 import { useTaskTree } from '../hooks/useTaskTree';
 import { planItemId } from '../utils/blockPlacement';
+import type { MovableBlock } from '../utils/blockPlacement';
 import { applyManualOrder, moveInOrder, moveRange, placementFor, shiftInOrder, unitOrder } from '../utils/manualOrder';
 import { orderWithAnchors, prayerAnchor } from '../utils/planAnchors';
 import { patchWithChildren } from '../utils/taskFamily';
 import { beyondSections, byTime, shownSections, todayLayers } from '../utils/todayLayers';
-import { blockTasksOn, pinnedTo, putOnToday } from '../utils/todayPlace';
+import { blockTasksOn, pinTo, pinnedTo, putOnToday } from '../utils/todayPlace';
 import { compareOrder } from '../utils/taskOptions';
 import { isDayClear, openForDay } from '../utils/dayClear';
 import { dayHistory } from '../utils/dayHistory';
@@ -273,6 +274,13 @@ function TodayView({ date }: {date: string;}) {
     }
     if (target.kind === 'reorder') {
       reorderTasks(target.ids);
+      return;
+    }
+    if (target.kind === 'pin') {
+      if (!task) return;
+      const patch = pinTo(target.block.slice(5) as MovableBlock);
+      updateTask(task.id, patch);
+      saveOrder(order.filter((x) => x !== id), [], patchWithChildren(tasks, task.id, patch, date));
       return;
     }
     const next = moveInOrder(order, id, target.above);

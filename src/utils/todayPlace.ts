@@ -58,3 +58,6 @@ export function placeNewToday(task: Pick<Task, 'sphere' | 'date' | 'time' | 'rep
   if (task.date || task.time || isRepeating(task) || task.todayBlock || task.todaySectionId || task.prayerId || task.parentId) return {};
   return !task.after && isBlockSphere(task.sphere) ? { todayBlock: task.sphere } : { date: today };
 }
+
+/** Дело положили в блок: сфера не меняется, прежнее место под намазом или делом больше не нужно */
+export const pinTo = (block: MovableBlock): Patch => ({ todayBlock: block, todaySectionId: undefined, after: undefined });

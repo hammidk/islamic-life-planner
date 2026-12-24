@@ -8,8 +8,8 @@ import { TaskRow } from '../TaskRow';
 import { SphereIcon } from '../SphereIcon';
 import { useSpheres } from '../../hooks/useSpheres';
 import { dropIndex } from '../../utils/blockPlacement';
-import { groupRects, lineAt, rectAt } from '../../utils/dayDrag';
-import type { DragRect } from '../../utils/dayDrag';
+import { HOVER_MS, groupRects, isArmed, lineAt, nextHover, rectAt } from '../../utils/dayDrag';
+import type { DragRect, Hover } from '../../utils/dayDrag';
 import { NEST_OFFSET, STILL_DISTANCE } from '../../utils/dragDrop';
 import { setDragActive } from '../../utils/dragState';
 import { isListId } from '../../utils/manualOrder';
@@ -22,6 +22,8 @@ import type { Section, Task } from '../../types';
 export type DayDrop =
 /** встать в расписание сразу под этими элементами (сверху вниз) */
 {kind: 'place';above: string[];} |
+/** войти в подсвеченный блок «Удел»/«Прочее» */
+{kind: 'pin';block: string;} |
 /** новый порядок внутри своего блока */
 {kind: 'reorder';ids: string[];} |
 {kind: 'nest';parentId: string;};
@@ -39,9 +41,11 @@ interface BlockDragLayerProps {
 interface DayDragState {
   /** дело, которое примет подзадачу */
   nestId: string | null;
+  /** блок, который примет дело: подсвечен */
+  armed: string | null;
 }
 
-const DayDragContext = createContext<DayDragState>({ nestId: null });
+const DayDragContext = createContext<DayDragState>({ nestId: null, armed: null });
 export const useDayDrag = () => useContext(DayDragContext);
 
 /** id переносимого элемента в dnd-kit — «block:» и id элемента расписания */
@@ -61,7 +65,8 @@ const pointOf = (e: Event | null): {x: number;y: number;} | null => {
 
 /**
  * Перенос по расписанию «Сегодня»: дела, «Удел», «Прочее» и разделы. Долгое нажатие берёт элемент,
- * линия показывает, между какими он встанет; намазы и «Завершение дня» не двигаются. Сдвиг вправо над другим делом —
+ * линия показывает, между какими он встанет; намазы и «Завершение дня» не двигаются. Дело, которое
+ * подержали над «Уделом» или «Прочим», блок принимает (подсветка); сдвиг вправо над другим делом —
  * подзадача, как в остальных списках.
  */
 export function BlockDragLayer({ children, sections, tasks, onDrop, rangeOf }: BlockDragLayerProps) {
@@ -71,9 +76,11 @@ export function BlockDragLayer({ children, sections, tasks, onDrop, rangeOf }: B
   /** id элемента расписания в руке: «task:<id>», «list:rizq», «section:<id>» */
   const [active, setActive] = useState<string | null>(null);
   const [line, setLine] = useState<{y: number;left: number;width: number;} | null>(null);
-  const [state, setState] = useState<DayDragState>({ nestId: null });
+  const [state, setState] = useState<DayDragState>({ nestId: null, armed: null });
   const start = useRef({ x: 0, y: 0 });
   const last = useRef({ x: 0, y: 0 });
+  const hover = useRef<Hover | null>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
   const target = useRef<DayDrop | null>(null);
   const activeRef = useRef<string | null>(null);
 
@@ -95,7 +102,7 @@ export function BlockDragLayer({ children, sections, tasks, onDrop, rangeOf }: B
     target.current = drop;
     const box = rootRef.current?.getBoundingClientRect();
     setLine(y === null || !box ? null : { y, left: box.left, width: box.width });
-    setState((prev) => prev.nestId === next.nestId ? prev : next);
+    setState((prev) => prev.nestId === next.nestId && prev.armed === next.armed ? prev : next);
   };
 
   /** где окажется элемент, если отпустить его сейчас */
@@ -109,7 +116,7 @@ export function BlockDragLayer({ children, sections, tasks, onDrop, rangeOf }: B
     const inPlan = all.filter((el) => !el.dataset.rowId || !el.closest('[data-plan-id]'));
     const rects = rowRects(inPlan, planId);
     const taskId = taskIdOf(planId);
-    const none = { nestId: null };
+    const none = { nestId: null, armed: null };
 
     if (taskId) {
       const ownRow = all.find((el) => el.dataset.rowId === taskId);
@@ -120,19 +127,31 @@ export function BlockDragLayer({ children, sections, tasks, onDrop, rangeOf }: B
       if (x - start.current.x > NEST_OFFSET) {
         const parent = taskIdOf(rectAt([...siblings, ...rects], y)?.id ?? '');
         if (parent && canMoveUnder(tasks, taskId, parent) === null) {
-          show({ kind: 'nest', parentId: parent }, null, { nestId: parent });
+          hover.current = null;
+          show({ kind: 'nest', parentId: parent }, null, { nestId: parent, armed: null });
           return;
         }
       }
 
       const block = rects.find((r) => isListId(r.id) && y >= r.top && y < r.bottom)?.id;
       if (ownBlock && block === ownBlock.dataset.planId) {
+        hover.current = null;
         const at = dropIndex(siblings, y);
         const ids = siblings.map((r) => taskIdOf(r.id) as string);
         show({ kind: 'reorder', ids: [...ids.slice(0, at), taskId, ...ids.slice(at)] }, lineAt(siblings, at, y), none);
         return;
       }
 
+      const now = performance.now();
+      hover.current = nextHover(hover.current, block, now);
+      window.clearTimeout(hoverTimer.current);
+      const over = hover.current;
+      if (isArmed(over, now)) {
+        show({ kind: 'pin', block: block as string }, null, { nestId: null, armed: block as string });
+        return;
+      }
+      // палец может стоять неподвижно: время проверяет таймер
+      if (over) hoverTimer.current = window.setTimeout(() => measureRef.current(), HOVER_MS + 10 - (now - over.since));
     }
 
     // «Свободно» — не элемент порядка, но место между строками показывает
@@ -157,6 +176,7 @@ export function BlockDragLayer({ children, sections, tasks, onDrop, rangeOf }: B
     window.addEventListener('touchmove', onMove, { passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
+      window.clearTimeout(hoverTimer.current);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('touchmove', onMove);
       window.removeEventListener('scroll', onScroll);
@@ -164,11 +184,13 @@ export function BlockDragLayer({ children, sections, tasks, onDrop, rangeOf }: B
   }, [active]);
 
   const reset = () => {
+    window.clearTimeout(hoverTimer.current);
     activeRef.current = null;
     target.current = null;
+    hover.current = null;
     setActive(null);
     setLine(null);
-    setState({ nestId: null });
+    setState({ nestId: null, armed: null });
     setDragActive(false);
   };
 
