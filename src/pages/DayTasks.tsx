@@ -20,6 +20,7 @@ import { TodaySphereList } from '../components/today/TodaySphereList';
 import { BlockDragLayer } from '../components/today/BlockDragLayer';
 import { applyPlacement, flattenPlan, planItemId, shiftPlacement } from '../utils/blockPlacement';
 import { anchoredTasks, applyAnchors, orderWithAnchors, prayerAnchor } from '../utils/planAnchors';
+import { applyLoose } from '../utils/looseTasks';
 import { compareOrder } from '../utils/taskOptions';
 import { isDayClear, openForDay } from '../utils/dayClear';
 import { closedSections, dayHistory } from '../utils/dayHistory';
@@ -270,7 +271,11 @@ function TodayView({ date }: {date: string;}) {
   /** положение «Удела»/«Прочего» — только за сегодня; завтра блоки снова встают сами */
   const todayPlacement = blockPlacement[date];
   /** дела без времени под намазом или делом — слой поверх расписания, затем перенесённые блоки */
-  const anchored = rawPlan ? applyAnchors(rawPlan, outside, date) : null;
+  /** дела других сфер на сегодня без времени и опоры — ниже дел со временем текущего окна */
+  const loose = outside.
+  filter((t) => t.sphere !== 'rizq' && t.sphere !== 'other' && !t.prayerId && !t.time && !t.after && isOpenOn(t, date)).
+  sort(compareOrder);
+  const anchored = rawPlan ? applyAnchors(applyLoose(rawPlan, loose), outside, date) : null;
   const plan = anchored ? applyPlacement(anchored.plan, todayPlacement) : null;
   /** дела, чью опору не найти: «Удел» — у себя, остальные — в «Прочее» */
   const homeless = new Set(anchoredTasks(outside, date).filter((t) => t.sphere !== 'rizq').map((t) => t.id));
@@ -286,6 +291,9 @@ function TodayView({ date }: {date: string;}) {
     isRepeating(t) ? isOpenOn(t, date) : isPending(t) && (!t.date || occursOn(t, date)))
   ).
   sort(compareOrder);
+
+  const openToday = openForDay(tasks, date, sectionIds).sort((a, b) =>
+  a.time && b.time ? byTime(a, b) : a.time ? -1 : b.time ? 1 : compareOrder(a, b));
 
   const order = plan ? flattenPlan(plan) : [];
   const layers = plan ? applySectionPlacement(plan, shown, tasks) : [];
@@ -430,6 +438,12 @@ function TodayView({ date }: {date: string;}) {
       {clear ? null : status === 'error' ?
       <div className="mt-3">
           <PrayerTimesError />
+          {/* расписания нет, но дела дня остаются на экране */}
+          {openToday.length > 0 ?
+        <div className="mt-4">
+              <DayTaskList tasks={openToday} divider="divide-line" surface="bg-canvas" showDate={false} sphereColor day={date} byTime hideDone />
+            </div> :
+        null}
         </div> :
       !prayersReady || !plan ?
       <div className="divide-y divide-line" aria-busy="true">

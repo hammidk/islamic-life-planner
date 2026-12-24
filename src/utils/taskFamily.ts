@@ -61,6 +61,8 @@ function patchTask(task: Task, patch: Partial<Omit<Task, 'id'>>, today: string):
     next = { ...next };
     delete next.skippedDates;
   }
+  // отложенному («Перенести») дали новый день или время — оно снова в работе
+  if (task.status === 'postponed' && !('status' in patch) && (next.date !== task.date || next.time !== task.time)) next = { ...next, status: 'open' };
   // время или повтор появились, а даты нет — дело начинается сегодня
   return 'time' in patch || 'repeat' in patch || 'date' in patch || 'prayerId' in patch ? withDefaultDate(next, today) : next;
 }
