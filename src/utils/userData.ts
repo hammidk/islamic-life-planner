@@ -181,6 +181,10 @@ function normalizeRaw(raw: unknown): UserSnapshot | null {
       next = { ...next, todaySectionId: next.todaySectionId ?? next.sectionId };
       delete next.sectionId;
     }
+    if ('todayBlock' in next && (next.todayBlock !== 'rizq' && next.todayBlock !== 'other' || next.todaySectionId || next.prayerId)) {
+      next = { ...next };
+      delete next.todayBlock;
+    }
     if ('after' in next && typeof next.after !== 'string') {
       next = { ...next };
       delete next.after;

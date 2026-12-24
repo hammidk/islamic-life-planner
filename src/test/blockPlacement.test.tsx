@@ -105,7 +105,7 @@ describe('«Удел» и «Прочее» на «Сегодня»', () => {
 
   it('меню «⋯»: «Опустить» ставит блок ниже и сохраняет положение только за сегодня; «Вернуть на место»', async () => {
     const user = userEvent.setup();
-    renderApp('/today', { tasks: [makeTask('Купить хлеб'), makeTask('Встреча', { date: TEST_TODAY, time: '11:00' })] });
+    renderApp('/today', { tasks: [makeTask('Купить хлеб', { todayBlock: 'other' }), makeTask('Встреча', { date: TEST_TODAY, time: '11:00' })] });
     const auto = blockOrder();
     expect(auto).toContain('list:other');
 
@@ -123,7 +123,7 @@ describe('«Удел» и «Прочее» на «Сегодня»', () => {
   });
 
   it('на следующий день блок снова встаёт автоматически', () => {
-    const tasks = [makeTask('Купить хлеб')];
+    const tasks = [makeTask('Купить хлеб', { todayBlock: 'other' })];
     const { unmount } = renderApp('/today', { tasks });
     const auto = blockOrder();
     unmount();
@@ -136,7 +136,7 @@ describe('«Удел» и «Прочее» на «Сегодня»', () => {
   it('положение за сегодня из данных применяется, блок остаётся раскрывающимся', async () => {
     const user = userEvent.setup();
     renderApp('/today', {
-      tasks: [makeTask('Купить хлеб')],
+      tasks: [makeTask('Купить хлеб', { todayBlock: 'other' })],
       blockPlacement: { [TEST_TODAY]: { other: { afterId: null } } }
     });
     expect(blockOrder()[0]).toBe('list:other');

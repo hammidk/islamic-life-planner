@@ -229,9 +229,10 @@ describe('на экране «Сегодня»', () => {
     expect(screen.getByLabelText('Тренировка').className).toContain('bg-canvas');
   });
 
-  it('окно найти нельзя — дело любой сферы видно в «Прочем»', () => {
+  it('окно найти нельзя — дело любой сферы видно в текущем окне, не в блоке', () => {
     renderApp('/today', { tasks: [on('потерянное', { sphere: 'health', after: 'task:нет' })] });
-    expect(screen.getByLabelText('потерянное').closest('[data-plan-id]')!.getAttribute('data-plan-id')).toBe('list:other');
+    expect(screen.getByLabelText('потерянное').closest('[data-plan-id]')).toBeNull();
+    expect(screen.getByLabelText('потерянное').compareDocumentPosition(document.querySelector('[data-plan-id="prayer:dhuhr"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('вложить дело под намазом в соседнее и вынести — остаётся на месте', async () => {

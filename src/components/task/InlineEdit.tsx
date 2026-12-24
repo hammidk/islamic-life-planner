@@ -103,8 +103,8 @@ export function InlineEdit({ task, place }: {task: Task; /** нет — Enter т
       return;
     }
     const repeating = isRepeating(f);
-    // дело раздела «Сегодня» видно каждый день и без даты
-    const date = place.day && task.todaySectionId ? '' : place.day ? f.date || repeating ? place.day : '' : repeating ? todayISO : f.date;
+    // дело раздела «Сегодня» и закреплённое видно каждый день и без даты
+    const date = place.day && (task.todaySectionId || task.todayBlock) ? '' : place.day ? f.date || repeating ? place.day : '' : repeating ? todayISO : f.date;
     const anchor = !place.byTime ? undefined : f.time ? taskAnchor(task.id) : task.after;
     continueAfter(
       {
@@ -116,6 +116,7 @@ export function InlineEdit({ task, place }: {task: Task; /** нет — Enter т
         anchor,
         dayList: place.byTime,
         todaySectionId: task.todaySectionId,
+        todayBlock: task.todayBlock,
         after: { id: task.id, following: place.following }
       },
       save

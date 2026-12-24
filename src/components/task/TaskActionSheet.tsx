@@ -9,6 +9,7 @@ import {
   CornerUpLeftIcon,
   FolderInputIcon,
   MoonStarIcon,
+  PinIcon,
   SunIcon,
   Maximize2Icon,
   Trash2Icon } from
@@ -27,7 +28,7 @@ import { useTaskTree } from '../../hooks/useTaskTree';
 import { useSpheres } from '../../hooks/useSpheres';
 import { isDoneOn, isSkippedOn } from '../../utils/occurrence';
 import { sphereSections } from '../../utils/sectionPlacement';
-import { todaySectionOf } from '../../utils/todayPlace';
+import { canPin, todaySectionOf, togglePin } from '../../utils/todayPlace';
 import { formatTaskDate, quickDates } from '../../utils/taskOptions';
 import type { Task } from '../../types';
 
@@ -180,6 +181,16 @@ export function TaskActionSheet({ task, onClose, day }: TaskActionSheetProps) {
             chevron
             onClick={() => setView('today')} />
           }
+
+          {canPin(t, sections) ?
+          <ActionRow
+            icon={<PinIcon className={iconClass} strokeWidth={1.8} fill={t.todayBlock ? 'currentColor' : 'none'} />}
+            label={t.todayBlock ? 'Не показывать на «Сегодня»' : 'Показывать на «Сегодня»'}
+            onClick={() => {
+              updateTask(t.id, togglePin(t));
+              onClose();
+            }} /> :
+          null}
           
  <ActionRow
             icon={<MoonStarIcon className={iconClass} strokeWidth={1.8} />}

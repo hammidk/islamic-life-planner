@@ -394,6 +394,7 @@ export function AppProvider({ children, userId, initial, needsUpload, offline }:
         sectionId: task.sectionId || undefined,
         // подзадача стоит на «Сегодня» там же, где её дело
         todaySectionId: task.todaySectionId ?? parent?.todaySectionId,
+        todayBlock: prayerId || (task.todaySectionId ?? parent?.todaySectionId) ? undefined : task.todayBlock ?? parent?.todayBlock,
         // время или повтор без выбранной даты — дело начинается сегодня
         date: withDefaultDate({ date: task.date || undefined, time: task.time, repeat }, todayISO()).date,
         parallelGroup: group,

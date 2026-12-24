@@ -8,6 +8,8 @@ import { FullTaskScreen } from '../components/task/FullTaskScreen';
 import { useSheetBackGuard } from '../hooks/useSheetBackGuard';
 import type { InsertAfter } from '../utils/insertAfter';
 import { taskAnchor } from '../utils/planAnchors';
+import { todayISO } from '../utils/prayer';
+import { placeNewToday } from '../utils/todayPlace';
 
 /** quick — окно снизу (Главная, Дневник); inline — карточка вверху списка; full — «Подробно» */
 export type QuickAddMode = 'closed' | 'quick' | 'inline' | 'full';
@@ -158,7 +160,10 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       prayerId: draft.prayerId,
       parentId: draft.parentId,
       after: draft.anchor,
-      insertAfter: draft.after
+      insertAfter: draft.after,
+      todayBlock: draft.todayBlock,
+      // список «Сегодня»: дело без даты не должно пропасть с экрана
+      ...(draft.dayList ? placeNewToday({ ...draft, after: draft.anchor }, todayISO()) : null)
     });
     draft.checklist.forEach((item) => addChecklistItem(id, item.title));
     return id;
@@ -175,7 +180,8 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       parentId: draft.parentId,
       anchor: draft.anchor,
       dayList: draft.dayList,
-      todaySectionId: draft.todaySectionId
+      todaySectionId: draft.todaySectionId,
+      todayBlock: draft.todayBlock
     };
     const start = (preset: Partial<TaskDraft>) => {
       presetRef.current = preset;

@@ -82,7 +82,7 @@ export function moveUnder(tasks: Task[], id: string, newParentId: string): TreeR
     tasks: tasks.map((t) =>
     t.id === id ?
     // подзадача задачи намаза остаётся в его блоке, а дела между намазами — рядом с родителем
-    { ...t, parentId: newParentId, sphere: parent.sphere, sectionId: parent.sectionId, todaySectionId: parent.todaySectionId, prayerId: parent.prayerId, after, order } :
+    { ...t, parentId: newParentId, sphere: parent.sphere, sectionId: parent.sectionId, todaySectionId: parent.todaySectionId, todayBlock: parent.todayBlock, prayerId: parent.prayerId, after, order } :
     t
     )
   };

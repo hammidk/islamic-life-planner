@@ -1,6 +1,7 @@
 import { isDoneOn, isRepeating, isSkippedOn, toggleDoneDate, withDefaultDate } from './occurrence';
 import { taskAnchor } from './planAnchors';
 import { toHabit } from './prayerHabits';
+import { isBlockSphere } from './todayPlace';
 import { collectSubtree } from './taskTree';
 import type { Task } from '../types';
 
@@ -63,6 +64,10 @@ function patchTask(task: Task, patch: Partial<Omit<Task, 'id'>>, today: string):
   }
   // отложенному («Перенести») дали новый день или время — оно снова в работе
   if (task.status === 'postponed' && !('status' in patch) && (next.date !== task.date || next.time !== task.time)) next = { ...next, status: 'open' };
+  // блок сферы: закреплённое дело переехало из «Удела» в «Прочее» или обратно — вместе с закреплением
+  if (next.todayBlock && next.sphere !== task.sphere && task.todayBlock === task.sphere && next.todayBlock === task.todayBlock && isBlockSphere(next.sphere)) next = { ...next, todayBlock: next.sphere };
+  // в разделе «Сегодня» и в блоке намаза закрепления нет
+  if (next.todayBlock && (next.prayerId || next.todaySectionId)) next = { ...next, todayBlock: undefined };
   // время или повтор появились, а даты нет — дело начинается сегодня
   return 'time' in patch || 'repeat' in patch || 'date' in patch || 'prayerId' in patch ? withDefaultDate(next, today) : next;
 }
@@ -84,6 +89,7 @@ export function patchWithChildren(tasks: Task[], id: string, patch: Partial<Omit
     move.sectionId = after.sectionId;
   }
   if (after.todaySectionId !== before.todaySectionId) move.todaySectionId = after.todaySectionId;
+  if (after.todayBlock !== before.todayBlock) move.todayBlock = after.todayBlock;
   if (after.prayerId !== before.prayerId) move.prayerId = after.prayerId;
   if (childAnchor(after) !== childAnchor(before)) move.after = childAnchor(after);
   const dated = after.date !== before.date;

@@ -12,6 +12,7 @@ import { useLive } from '../../contexts/LiveDataContext';
 import { afterSlot, useQuickAdd } from '../../contexts/QuickAddContext';
 import { isDoneOn, isSkippedOn } from '../../utils/occurrence';
 import { useTaskTree } from '../../hooks/useTaskTree';
+import { isBlockSphere } from '../../utils/todayPlace';
 import { buildTaskTree, canMoveUnder } from '../../utils/taskTree';
 import type { TaskNode } from '../../utils/taskTree';
 import type { Task } from '../../types';
@@ -86,7 +87,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
 
   <TaskItem
     task={task}
-    look={extra.sub ? { ...look, onMove: null } : look}
+    look={extra.sub ? { ...look, onMove: null, todayToggle: look.todayToggle && !task.todayBlock && !isBlockSphere(task.sphere) } : look}
     drag={drag}
     parentTitle={extra.parentTitle}
     day={listDay}

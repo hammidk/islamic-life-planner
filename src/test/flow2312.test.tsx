@@ -12,7 +12,7 @@ it('сценарий 23.12 целиком: привычка Фаджра наз�
   const user = userEvent.setup();
   const parent = makeTask('Уборка', { date: NEXT, time: '13:00' });
   const view = renderApp('/today', { tasks: [
-    makeTask('Хлеб'), parent,
+    makeTask('Хлеб', { todayBlock: 'other' }), parent,
     makeTask('Кухня', { parentId: parent.id, date: NEXT }), makeTask('Окна', { parentId: parent.id, date: NEXT }),
     makeTask('Звонок', { date: NEXT, time: '16:00' })] });
 

@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDraggable } from '@dnd-kit/core';
-import { ChevronDownIcon, MoreHorizontalIcon } from 'lucide-react';
+import { ChevronDownIcon, MoreHorizontalIcon, PlusIcon } from 'lucide-react';
 import { PopoverMenu } from '../ui/PopoverMenu';
 import { clickSuppressed } from '../../utils/dragState';
+import { InlineCreate } from '../task/InlineCreate';
+import { useQuickAdd } from '../../contexts/QuickAddContext';
 import { DayTaskList } from '../DayTaskList';
 import { SphereIcon } from '../SphereIcon';
 import { blockDragId } from './BlockDragLayer';
@@ -19,7 +21,7 @@ export const RIZQ_SLOT_SURFACE = 'bg-[#E5E5EB]';
 
 interface TodaySphereListProps {
   sphereId: 'rizq' | 'other';
-  /** открытые дела без времени на сегодня или без даты */
+  /** закреплённые в блоке открытые дела */
   tasks: Task[];
   /** «Удел» со временем в расписании — стоит на своём месте, без ручки */
   slot?: {start: number;end: number;};
@@ -101,6 +103,9 @@ export function TodaySphereList({
   const menuRef = useRef<HTMLButtonElement>(null);
   const { getSphere } = useSpheres();
   const sphere = getSphere(sphereId);
+  const { openInline, mode, inlineSlot } = useQuickAdd();
+  const createSlot = `block:${sphereId}`;
+  const creating = mode === 'inline' && inlineSlot === createSlot;
   const surface = slot ? RIZQ_SLOT_SURFACE : 'bg-canvas';
   const draggable = movable && !slot;
   const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({
@@ -195,7 +200,7 @@ export function TodaySphereList({
 
       {!collapsed ?
       <div className="pb-1 pl-[26px]">
-          {ownSections.map((section) =>
+          {ownSections.filter((s) => tasks.some((t) => t.sectionId === s.id)).map((section) =>
         <NestedSection
           key={section.id}
           sectionId={section.id}
@@ -207,6 +212,20 @@ export function TodaySphereList({
           {unsectioned.length > 0 ?
         <DayTaskList tasks={unsectioned} divider="divide-line" surface={surface} showDate={false} hideDone /> :
         null}
+          {creating ?
+        <div className="pt-2">
+              <InlineCreate slot={createSlot} />
+            </div> :
+
+        <button
+          type="button"
+          onClick={() => openInline({ sphere: sphereId, todayBlock: sphereId }, createSlot)}
+          className="flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-medium text-primary">
+
+              <PlusIcon className="h-[15px] w-[15px]" strokeWidth={2.2} aria-hidden="true" />
+              Добавить задачу
+            </button>
+        }
         </div> :
       null}
     </div>);

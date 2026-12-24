@@ -81,7 +81,7 @@ describe('«Не выполнено» на «Сегодня»', () => {
   it('обычное дело: в «Историю» с ✕ на место по времени, тап возвращает; назавтра не всплывает', async () => {
     const user = userEvent.setup();
     const tasks = [
-    makeTask('Встреча', { date: TEST_TODAY, time: '13:00' }), makeTask('Хлеб'),
+    makeTask('Встреча', { date: TEST_TODAY, time: '13:00' }), makeTask('Хлеб', { todayBlock: 'other' }),
     makeTask('Сделано', { date: TEST_TODAY, time: '16:00', status: 'done', completedOn: TEST_TODAY })];
     const view = renderApp('/today', { tasks, prayersByDate: { [TEST_TODAY]: { dhuhr: true, asr: true } } });
     await swipeAnd('Встреча', 'Не выполнено');

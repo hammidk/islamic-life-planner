@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
-import { renderApp } from './renderApp';
+import { makeTask, renderApp } from './renderApp';
 
 const isBoldInk = (el: Element | null) =>
 Boolean(el && el.className.includes('font-semibold') && /\btext-ink\b/.test(el.className));
@@ -14,7 +14,7 @@ describe('названия сфер выделены (600, ink)', () => {
   });
 
   it('«Удел», «Прочее» и разделы на «Сегодня»', () => {
-    renderApp('/today', { sections: [{ id: 's1', sphere: 'rizq', title: 'Работа' }] });
+    renderApp('/today', { sections: [{ id: 's1', sphere: 'rizq', title: 'Работа' }], tasks: [makeTask('Отчёт', { sphere: 'rizq', sectionId: 's1', todayBlock: 'rizq' })] });
     expect(isBoldInk(screen.getByText('Удел', { selector: 'span' }))).toBe(true);
     expect(isBoldInk(screen.getByText('Прочее', { selector: 'span' }))).toBe(true);
     expect(isBoldInk(screen.getByText(/^Работа/, { selector: 'button' }))).toBe(true);

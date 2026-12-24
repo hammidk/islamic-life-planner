@@ -9,9 +9,9 @@ const historyButton = () => screen.queryByRole('button', { name: /История
 describe('«История · N» на «Сегодня»', () => {
   it('отмеченное дело уходит в Историю, снятие отметки возвращает его на место', async () => {
     const user = userEvent.setup();
-    const first = makeTask('Первое', { sphere: 'other' });
-    const target = makeTask('Отчёт', { sphere: 'other' });
-    const last = makeTask('Последнее', { sphere: 'other' });
+    const first = makeTask('Первое', { sphere: 'other', todayBlock: 'other' });
+    const target = makeTask('Отчёт', { sphere: 'other', todayBlock: 'other' });
+    const last = makeTask('Последнее', { sphere: 'other', todayBlock: 'other' });
     renderApp('/today', { tasks: [first, target, last] });
 
     // нечего показывать — блока нет

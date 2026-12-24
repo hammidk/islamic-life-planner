@@ -19,14 +19,15 @@ import { NewSection } from '../components/sphere/NewSection';
 import { TodaySphereList } from '../components/today/TodaySphereList';
 import { BlockDragLayer } from '../components/today/BlockDragLayer';
 import { applyPlacement, flattenPlan, planItemId, shiftPlacement } from '../utils/blockPlacement';
-import { anchoredTasks, applyAnchors, orderWithAnchors, prayerAnchor } from '../utils/planAnchors';
-import { applyLoose } from '../utils/looseTasks';
+import { applyAnchors, orderWithAnchors, prayerAnchor } from '../utils/planAnchors';
+import { applyChildren, applyLoose, looseTasks } from '../utils/looseTasks';
+import { blockTasksOn, pinnedTo } from '../utils/todayPlace';
 import { compareOrder } from '../utils/taskOptions';
 import { isDayClear, openForDay } from '../utils/dayClear';
 import { closedSections, dayHistory } from '../utils/dayHistory';
 import { sortHistory } from '../utils/historyOrder';
 import type { HistoryItem } from '../utils/dayHistory';
-import { isOpenOn, isPending, isRepeating, isSkippedOn, occursOn } from '../utils/occurrence';
+import { isOpenOn, isSkippedOn, occursOn } from '../utils/occurrence';
 import type { Task } from '../types';
 
 const byTime = (a: Task, b: Task) =>
@@ -252,7 +253,9 @@ function TodayView({ date }: {date: string;}) {
   const timed = dayTasks.filter((t) => t.time && !isSkippedOn(t, date));
   /** дела разделов «Сегодня» живут только в своём разделе (дело со временем занимает время, как и раньше) */
   const sectionIds = new Set(todaySections(sections).map((s) => s.id));
-  const outside = tasks.filter((t) => !t.todaySectionId || !sectionIds.has(t.todaySectionId));
+  const beyondSections = tasks.filter((t) => !t.todaySectionId || !sectionIds.has(t.todaySectionId));
+  /** закреплённые в «Уделе» и «Прочем» стоят только в своём блоке */
+  const outside = beyondSections.filter((t) => !pinnedTo(t, sections));
   /** разделы, где на сегодня всё выполнено, уходят в «Историю»; остальные стоят в расписании */
   const finished = new Set(closedSections(tasks, sections, date).map((s) => s.id));
   const shown = sections.filter((s) => !finished.has(s.id));
@@ -270,29 +273,12 @@ function TodayView({ date }: {date: string;}) {
   });
   /** положение «Удела»/«Прочего» — только за сегодня; завтра блоки снова встают сами */
   const todayPlacement = blockPlacement[date];
-  /** дела без времени под намазом или делом — слой поверх расписания, затем перенесённые блоки */
-  /** дела других сфер на сегодня без времени и опоры — ниже дел со временем текущего окна */
-  const loose = outside.
-  filter((t) => t.sphere !== 'rizq' && t.sphere !== 'other' && !t.prayerId && !t.time && !t.after && isOpenOn(t, date)).
-  sort(compareOrder);
-  const anchored = rawPlan ? applyAnchors(applyLoose(rawPlan, loose), outside, date) : null;
-  const plan = anchored ? applyPlacement(anchored.plan, todayPlacement) : null;
-  /** дела, чью опору не найти: «Удел» — у себя, остальные — в «Прочее» */
-  const homeless = new Set(anchoredTasks(outside, date).filter((t) => t.sphere !== 'rizq').map((t) => t.id));
+  /** слои поверх расписания: дела под намазом или делом, дела дня без времени, подзадачи, перенесённые блоки */
+  const anchored = rawPlan ? applyAnchors(rawPlan, outside, date) : null;
+  const filled = anchored ? applyChildren(applyLoose(anchored.plan, looseTasks(outside, anchored.placed, date)), outside, date) : null;
+  const plan = filled ? applyPlacement(filled, todayPlacement) : null;
 
-  const listTasks = (sphere: 'rizq' | 'other') =>
-  outside.
-  filter(
-    (t) =>
-    (t.sphere === sphere || sphere === 'other' && homeless.has(t.id)) &&
-    !anchored?.placed.has(t.id) &&
-    !t.prayerId &&
-    !t.time && (
-    isRepeating(t) ? isOpenOn(t, date) : isPending(t) && (!t.date || occursOn(t, date)))
-  ).
-  sort(compareOrder);
-
-  const openToday = openForDay(outside, date).sort((a, b) =>
+  const openToday = openForDay(beyondSections, date).sort((a, b) =>
   a.time && b.time ? byTime(a, b) : a.time ? -1 : b.time ? 1 : compareOrder(a, b));
 
   const order = plan ? flattenPlan(plan) : [];
@@ -386,7 +372,7 @@ function TodayView({ date }: {date: string;}) {
           <TodaySphereList
             key={`list-${sphere}`}
             sphereId={sphere}
-            tasks={listTasks(sphere)}
+            tasks={blockTasksOn(tasks, sections, sphere, date)}
             slot={item.slot}
             movable
             onUp={up ? () => setBlockPlacement(date, sphere, up) : undefined}
