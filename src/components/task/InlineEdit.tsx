@@ -115,6 +115,7 @@ export function InlineEdit({ task, place }: {task: Task; /** нет — Enter т
         date,
         prayerId: task.prayerId,
         parentId: task.parentId,
+        repeat: task.parentId && !task.prayerId ? f.repeat : undefined,
         anchor,
         dayList: place.byTime,
         todaySectionId: task.todaySectionId,

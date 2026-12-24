@@ -75,7 +75,7 @@ function patchTask(task: Task, patch: Partial<Omit<Task, 'id'>>, today: string):
 }
 
 /** опора подзадачи без времени: дело со временем держит её сам, иначе — та же, что у родителя */
-const childAnchor = (parent: Task) => parent.time ? taskAnchor(parent.id) : parent.after;
+export const childAnchor = (parent: Task) => parent.time ? taskAnchor(parent.id) : parent.after;
 
 /**
  * Правка дела. Перенос (сфера, раздел, намаз, дата, место на «Сегодня») забирает подзадачи с собой;

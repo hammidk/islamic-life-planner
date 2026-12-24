@@ -2,7 +2,6 @@ import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckIcon, XIcon } from 'lucide-react';
 import { TaskDetailForm } from './TaskDetailForm';
-import { DraftChecklist } from './DraftChecklist';
 import { SheetOption } from './SheetOption';
 import { BottomSheet } from '../BottomSheet';
 import { useTaskDraft } from '../../contexts/TaskDraftContext';
@@ -93,15 +92,7 @@ export function FullTaskScreen({
                 intention: draft.intention,
                 result: draft.result
               }}
-              onChange={(patch) => updateDraft(patch)}
-              checklistCount={draft.checklist.length}
-              checklist={
-              <DraftChecklist
-                items={draft.checklist}
-                onChange={(checklist) => updateDraft({ checklist })} />
-
-              } />
-            
+              onChange={(patch) => updateDraft(patch)} />
             </div>
           </motion.div> :
         null}

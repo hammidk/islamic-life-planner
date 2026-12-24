@@ -42,6 +42,9 @@ interface QuickAddState {
   stopEdit: () => void;
 }
 
+/** место карточки «Добавить подзадачу» под делом */
+export const subSlot = (taskId: string) => `sub:${taskId}`;
+
 /** место карточки сразу под делом */
 export const afterSlot = (taskId: string) => `after:${taskId}`;
 
@@ -53,7 +56,7 @@ const QuickAddContext = createContext<QuickAddState | null>(null);
 /** Создание задачи: быстрый лист поверх экрана и полный экран «Подробно» */
 export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
   const { draft, resetDraft } = useTaskDraft();
-  const { tasks, addTask, addChecklistItem } = useApp();
+  const { tasks, addTask } = useApp();
   const [mode, setMode] = useState<QuickAddMode>('closed');
   const presetRef = useRef<Partial<TaskDraft>>({});
   const baselineRef = useRef<string>(JSON.stringify(emptyDraft()));
@@ -140,7 +143,7 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
     if (!title) return null;
     /* поле под намазом: новое дело встаёт первым среди уже стоящих там */
     const group = draft.anchor && !draft.after ? tasks.filter((t) => t.after === draft.anchor).map((t) => t.order ?? 0) : [];
-    const id = addTask({
+    return addTask({
       ...(group.length > 0 ? { order: Math.min(...group) - 1 } : null),
       title,
       description: draft.description.trim() || undefined,
@@ -165,9 +168,7 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       // список «Сегодня»: дело без даты не должно пропасть с экрана
       ...(draft.dayList ? placeNewToday({ ...draft, after: draft.anchor }, todayISO()) : null)
     });
-    draft.checklist.forEach((item) => addChecklistItem(id, item.title));
-    return id;
-  }, [draft, tasks, addTask, addChecklistItem]);
+  }, [draft, tasks, addTask]);
 
   /** после добавления — новое пустое поле с тем же контекстом: в листе на том же месте, в списке — под делом */
   const commitAndContinue = useCallback((): boolean => {
@@ -178,6 +179,8 @@ export function QuickAddProvider({ children }: {children: React.ReactNode;}) {
       sectionId: draft.sectionId,
       prayerId: draft.prayerId,
       parentId: draft.parentId,
+      // подзадача повторяется вместе с делом, иначе завтра её под ним не будет
+      repeat: draft.parentId ? draft.repeat : undefined,
       anchor: draft.anchor,
       dayList: draft.dayList,
       todaySectionId: draft.todaySectionId,

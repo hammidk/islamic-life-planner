@@ -1,7 +1,5 @@
-import React, { useState } from 'react';
 import { CalendarCheckIcon, CalendarPlusIcon, ChevronDownIcon, FolderInputIcon, PinIcon } from 'lucide-react';
 import { TaskRow } from '../TaskRow';
-import { Checklist } from '../Checklist';
 import { SwipeRow } from './SwipeRow';
 import type { DragRowState } from './SortableList';
 import { InlineEdit } from './InlineEdit';
@@ -24,8 +22,6 @@ export interface TaskItemLook {
   durationInMeta?: boolean;
   /** кнопка «На сегодня» (сферы и разделы); в «Уделе» и «Прочем» — закрепление на «Сегодня» */
   todayToggle?: boolean;
-  /** раскрываемые пункты (списки дня) */
-  checklist?: boolean;
   /** без подписи намаза в мета-строке (список внутри блока намаза) */
   hidePrayer?: boolean;
   /** кнопка «Переместить в раздел»; null — разделов нет */
@@ -34,7 +30,7 @@ export interface TaskItemLook {
   variant?: 'default' | 'prayer';
 }
 
-interface TaskItemProps {
+export interface TaskItemProps {
   task: Task;
   look: TaskItemLook;
   /** перетаскивание из SortableList */
@@ -49,6 +45,8 @@ interface TaskItemProps {
   onOutdent?: () => void;
   /** подзадача без родителя в этом списке: «↳ Название родителя» */
   parentTitle?: string;
+  /** у дела есть подзадачи: стрелка сворачивает их, свёрнутые — счётчик «2/3» */
+  subtasks?: {collapsed: boolean;done: number;total: number;onToggle: () => void;};
   /** день списка — для отметки вхождения повторяющегося дела */
   day?: string;
   /** место в списке — для новой строки по Enter в правке */
@@ -98,18 +96,15 @@ function PinToggle({ task }: {task: Task;}) {
 
 }
 
-/** Одна строка дела на всех экранах: жесты, правка на месте, пункты */
-export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onSkip, onIndent, onOutdent, parentTitle, day, place }: TaskItemProps) {
-  const { checklists, tasks } = useApp();
+/** Одна строка дела на всех экранах: жесты, правка на месте, стрелка подзадач */
+export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onSkip, onIndent, onOutdent, parentTitle, subtasks, day, place }: TaskItemProps) {
+  const { tasks } = useApp();
   const { editingId, startEdit } = useQuickAdd();
   const remove = useTaskDelete();
-  const [open, setOpen] = useState(false);
 
   if (editingId === task.id) return <InlineEdit task={task} place={place} />;
 
-  const items = checklists[task.id] ?? [];
   const hasChildren = tasks.some((t) => t.parentId === task.id && t.status !== 'cancelled');
-  const doneItems = items.filter((i) => i.done).length;
 
   return (
     <div>
@@ -156,21 +151,17 @@ export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onSki
                   <FolderInputIcon className="h-[16px] w-[16px]" strokeWidth={1.8} aria-hidden="true" />
                 </button> :
             null}
-              {look.checklist ?
+              {subtasks ?
             <button
               type="button"
-              onClick={() => setOpen((v) => !v)}
-              aria-expanded={open}
-              aria-label={open ? 'Скрыть пункты' : 'Показать пункты'}
+              onClick={subtasks.onToggle}
+              aria-expanded={!subtasks.collapsed}
+              aria-label={`${subtasks.collapsed ? 'Показать' : 'Скрыть'} подзадачи: ${task.title}`}
               className="flex shrink-0 items-center gap-1 rounded-full px-1.5 py-1 text-[12px] text-muted transition-colors duration-150 ease-out hover:bg-surface">
 
-                  {items.length > 0 ?
-              <span className="tabular-nums">
-                      {doneItems}/{items.length}
-                    </span> :
-              null}
+                  {subtasks.collapsed ? <span className="tabular-nums">{subtasks.done}/{subtasks.total}</span> : null}
                   <ChevronDownIcon
-                className={`h-4 w-4 transition-transform duration-200 ease-out ${open ? 'rotate-180' : ''}`}
+                className={`h-4 w-4 transition-transform duration-200 ease-out ${subtasks.collapsed ? '' : 'rotate-180'}`}
                 strokeWidth={1.8}
                 aria-hidden="true" />
 
@@ -180,11 +171,6 @@ export function TaskItem({ task, look, drag, completing, onToggle, onMenu, onSki
           } />
 
       </SwipeRow>
-      {look.checklist && open ?
-      <div className="pb-3 pl-[35px]">
-          <Checklist targetId={task.id} surface={look.surface === 'bg-canvas' ? 'bg-canvas' : 'bg-[#F0F1F1]'} />
-        </div> :
-      null}
     </div>);
 
 }

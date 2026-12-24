@@ -114,13 +114,15 @@ describe('старые данные', () => {
     const snap = load(raw);
     const by = (id: string) => snap.tasks.find((t) => t.id === id);
     // было 11 дел: 10 с намазом, из них 8 стали ежедневными, 3 дубля убраны
-    expect(snap.tasks.map((t) => t.id)).toEqual(['a1', 's1', 's3', 'other', 'cancelled', 'weekly', 'longAgo', 'plain']);
+    expect(snap.tasks.map((t) => t.id).filter((id) => !id.startsWith('ct_'))).toEqual(['a1', 's1', 's3', 'other', 'cancelled', 'weekly', 'longAgo', 'plain']);
     expect(by('a1')).toEqual({
       ...old('a1', { title: 'Азкары', description: 'после салама' }), repeat: DAILY, doneDates: ['2026-10-30', '2026-11-01']
     });
     expect(by('s1')).toMatchObject({ parentId: 'a1', repeat: DAILY, doneDates: ['2026-11-01'], status: 'open' });
     expect(by('s3')).toMatchObject({ parentId: 'a1', repeat: DAILY });
-    expect(snap.checklists).toEqual({ a1: [{ id: 'c1', title: 'Раз', done: false }, { id: 'c3', title: 'Два', done: true }] });
+    // пункты дублей — подзадачи оставшегося дела, одинаковые склеены
+    expect(snap.checklists).toEqual({});
+    expect(snap.tasks.filter((t) => t.id.startsWith('ct_')).map((t) => [t.title, t.parentId, t.doneDates])).toEqual([['Раз', 'a1', undefined], ['Два', 'a1', [TEST_TODAY]]]);
     // чужой намаз, отменённое, свой повтор и дела без намаза — как были
     expect(by('other')).toMatchObject({ prayerId: 'asr', repeat: DAILY });
     expect(by('cancelled')).toEqual(raw.tasks[7]);

@@ -147,28 +147,4 @@ describe('Enter создаёт следующее дело', () => {
     await typeThree(input, user);
     expect(titles()).toEqual(['Первое', 'Второе', 'Третье']);
   });
-
-  it('поле добавления подпункта на странице дела', async () => {
-    const user = userEvent.setup();
-    const task = makeTask('Дело с пунктами');
-    renderApp(`/task/${task.id}`, { tasks: [task] });
-    await user.click(screen.getByRole('button', { name: /добавить пункт/i }));
-    const input = screen.getByPlaceholderText('Свой пункт');
-    await typeThree(input, user);
-    expect((appState.checklists[task.id] ?? []).map((i) => i.title)).toEqual(['Первое', 'Второе', 'Третье']);
-  });
-
-  it('поле подпункта в «Подробно» при создании', async () => {
-    const user = userEvent.setup();
-    renderApp('/');
-    await user.click(screen.getByRole('button', { name: 'Создать задачу' }));
-    await user.click(screen.getByRole('button', { name: 'Подробно' }));
-    const input = screen.getByPlaceholderText('Добавить пункт');
-    for (const name of ['Первое', 'Второе', 'Третье']) {
-      await user.type(input, `${name}{Enter}`);
-      expect(document.activeElement).toBe(input);
-      expect((input as HTMLInputElement).value).toBe('');
-    }
-    expect(screen.getByText('Третье')).toBeTruthy();
-  });
 });

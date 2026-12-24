@@ -1,17 +1,21 @@
 import { useState } from 'react';
+import { PlusIcon } from 'lucide-react';
 import { SortableList } from './SortableList';
 import type { DragRowState } from './SortableList';
 import { TaskActionSheet } from './TaskActionSheet';
 import { TaskItem } from './TaskItem';
 import { InlineCreate } from './InlineCreate';
 import type { EditPlace } from './InlineEdit';
-import type { TaskItemLook } from './TaskItem';
+import type { TaskItemLook, TaskItemProps } from './TaskItem';
 import { FreeList } from '../today/FreeList';
 import { TaskRow } from '../TaskRow';
 import { useApp } from '../../contexts/AppContext';
 import { useLive } from '../../contexts/LiveDataContext';
-import { afterSlot, useQuickAdd } from '../../contexts/QuickAddContext';
+import { afterSlot, subSlot, useQuickAdd } from '../../contexts/QuickAddContext';
 import { isDoneOn, isSkippedOn } from '../../utils/occurrence';
+import { usePersistentFlag } from '../../utils/localPrefs';
+import { childAnchor } from '../../utils/taskFamily';
+import { compareOrder } from '../../utils/taskOptions';
 import { useTaskTree } from '../../hooks/useTaskTree';
 import { isBlockSphere } from '../../utils/todayPlace';
 import { buildTaskTree, canMoveUnder } from '../../utils/taskTree';
@@ -36,6 +40,12 @@ interface TaskListProps {
   free?: boolean;
 }
 
+/** Свёрнуты ли подзадачи дела: запоминается на устройстве, по умолчанию развёрнуты */
+function SubtaskFold({ id, children }: {id: string;children: (collapsed: boolean, toggle: () => void) => JSX.Element;}) {
+  const [collapsed, toggle] = usePersistentFlag(`ilp.subtasks.collapsed.${id}`, false);
+  return children(collapsed, toggle);
+}
+
 /**
  * Список дел на любом экране: подзадачи под родителем (отступ 28 px, линия слева),
  * свайпы, долгое нажатие, перетаскивание (дело переезжает вместе с подзадачами).
@@ -51,7 +61,7 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
   const listDay = day ?? todayISO;
 
   /** пустая строка сразу под делом; ключ постоянный — в цепочке Enter поле и фокус не пересоздаются */
-  const { mode, inlineSlot } = useQuickAdd();
+  const { mode, inlineSlot, openInline } = useQuickAdd();
   const createBelow = (ids: string[]) => {
     const afterId = mode === 'inline' ? ids.find((id) => inlineSlot === afterSlot(id)) : undefined;
     return afterId ?
@@ -86,13 +96,14 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
   const item = (
   task: Task,
   drag: DragRowState,
-  extra: {onIndent: () => void;onOutdent?: () => void;parentTitle?: string;sub?: boolean;level: string[];}) =>
+  extra: {onIndent: () => void;onOutdent?: () => void;parentTitle?: string;sub?: boolean;level: string[];subtasks?: TaskItemProps['subtasks'];}) =>
 
   <TaskItem
     task={task}
     look={extra.sub ? { ...look, onMove: null, todayToggle: look.todayToggle && !task.todayBlock && !isBlockSphere(task.sphere) } : look}
     drag={drag}
     parentTitle={extra.parentTitle}
+    subtasks={extra.subtasks}
     day={listDay}
     place={placeOf(extra.level, task.id)}
     completing={completing.includes(task.id) || Boolean(task.parentId && completing.includes(task.parentId))}
@@ -121,39 +132,82 @@ export function TaskList({ tasks, look, divider = 'divide-line', hideDone = fals
     </div>;
 
 
-  const renderNode = (node: TaskNode, index: number, drag: DragRowState) =>
-  <div>
-      {item(node.task, drag, {
-      level: topIds,
-      parentTitle: node.parentTitle,
-      // свайп вправо: под дело непосредственно выше; у подзадачи — тост «Глубже нельзя»
-      onIndent: () => indentTask(node.task.id, nodes[index - 1]?.task.id),
-      onOutdent: node.parentTitle ? () => outdentTask(node.task.id) : undefined
-    })}
-      {/* на «Сегодня» подзадачи дела в руке остаются бледными: иначе экран под пальцем сдвинется */}
-      {node.children.length > 0 && (free || !drag.isDragging) ?
-    <div className={`mb-1 ml-[11px] border-l pl-[17px] ${prayer ? 'border-white/25' : 'border-line'} ${drag.isDragging ? 'opacity-40' : ''}`}>
-          <SortableList
-        items={node.children}
-        getId={(t) => t.id}
-        extra={createBelow(node.children.map((t) => t.id))}
-        onReorder={reorderTasks}
-        onMenu={setMenuTask}
-        overlayClassName={prayer ? 'rounded-xl' : undefined}
-        className={`divide-y ${divider}`}
-        renderOverlay={overlay}
-        renderItem={(sub, subDrag) =>
-        item(sub, subDrag, {
-          sub: true,
-          level: node.children.map((t) => t.id),
-          onIndent: () => indentTask(sub.id, undefined),
-          onOutdent: () => outdentTask(sub.id, topIds.slice(index + 1))
-        })
-        } />
+  /** «Добавить подзадачу»: встаёт последней и видна там же, где само дело */
+  const addSubtask = (task: Task, last: Task | undefined) =>
+  openInline(
+    {
+      parentId: task.id,
+      sphere: task.sphere,
+      sectionId: task.sectionId ?? '',
+      date: task.date ?? '',
+      repeat: task.repeat,
+      // опора — как у соседних подзадач, иначе собьётся их порядок
+      anchor: last ? last.after : childAnchor(task),
+      dayList: byTime,
+      todaySectionId: task.todaySectionId,
+      todayBlock: task.todayBlock,
+      ...(last ? { after: { id: last.id } } : null)
+    },
+    subSlot(task.id)
+  );
 
-        </div> :
-    null}
-    </div>;
+  const renderNode = (node: TaskNode, index: number, drag: DragRowState) => {
+    const own = all.filter((t) => t.parentId === node.task.id && t.status !== 'cancelled').sort(compareOrder);
+    // в блоке намаза строки остаются прежними; у подзадачи своих подзадач нет
+    const foldable = !prayer && !node.parentTitle && own.length > 0;
+    const renderWith = (collapsed: boolean, toggle: () => void) => {
+      const add = foldable && !noInsert;
+      return (
+        <div>
+          {item(node.task, drag, {
+            level: topIds,
+            parentTitle: node.parentTitle,
+            subtasks: foldable ? { collapsed, done: own.filter((t) => isDoneOn(t, listDay)).length, total: own.length, onToggle: toggle } : undefined,
+            // свайп вправо: под дело непосредственно выше; у подзадачи — тост «Глубже нельзя»
+            onIndent: () => indentTask(node.task.id, nodes[index - 1]?.task.id),
+            onOutdent: node.parentTitle ? () => outdentTask(node.task.id) : undefined
+          })}
+          {/* на «Сегодня» подзадачи дела в руке остаются бледными: иначе экран под пальцем сдвинется */}
+          {!collapsed && (node.children.length > 0 || add) && (free || !drag.isDragging) ?
+          <div className={`mb-1 ml-[11px] border-l pl-[17px] ${prayer ? 'border-white/25' : 'border-line'} ${drag.isDragging ? 'opacity-40' : ''}`}>
+              <SortableList
+              items={node.children}
+              getId={(t) => t.id}
+              extra={createBelow(node.children.map((t) => t.id))}
+              onReorder={reorderTasks}
+              onMenu={setMenuTask}
+              overlayClassName={prayer ? 'rounded-xl' : undefined}
+              className={`divide-y ${divider}`}
+              renderOverlay={overlay}
+              renderItem={(sub, subDrag) =>
+              item(sub, subDrag, {
+                sub: true,
+                level: node.children.map((t) => t.id),
+                onIndent: () => indentTask(sub.id, undefined),
+                onOutdent: () => outdentTask(sub.id, topIds.slice(index + 1))
+              })
+              } />
+
+              {!add ? null :
+            mode === 'inline' && inlineSlot === subSlot(node.task.id) ?
+            <div className="pt-2"><InlineCreate slot={inlineSlot} /></div> :
+
+            <button
+              type="button"
+              onClick={() => addSubtask(node.task, own[own.length - 1])}
+              className="flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-medium text-primary">
+
+                  <PlusIcon className="h-[15px] w-[15px]" strokeWidth={2.2} aria-hidden="true" />
+                  Добавить подзадачу
+                </button>
+            }
+            </div> :
+          null}
+        </div>);
+
+    };
+    return foldable ? <SubtaskFold id={node.task.id}>{renderWith}</SubtaskFold> : renderWith(false, () => undefined);
+  };
 
 
   return (

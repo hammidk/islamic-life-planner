@@ -57,10 +57,6 @@ interface TaskDetailFormProps {
   onChange: (patch: DetailPatch) => void;
   /** созданное дело — строка «На «Сегодня»»; у черновика её нет */
   task?: Task;
-  /** подпункты: для черновика — локальные, для задачи — общие */
-  checklist: React.ReactNode;
-  /** число подпунктов для заголовка */
-  checklistCount?: number;
 }
 
 const sectionTitle = 'mb-2 mt-6 px-1 text-[12px] font-medium uppercase tracking-[0.08em] text-muted';
@@ -110,7 +106,7 @@ function TodayRow({ task }: {task: Task;}) {
 
 }
 
-export function TaskDetailForm({ fields, onChange, task, checklist, checklistCount }: TaskDetailFormProps) {
+export function TaskDetailForm({ fields, onChange, task }: TaskDetailFormProps) {
   const { sections } = useApp();
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [sectionSheet, setSectionSheet] = useState(false);
@@ -202,11 +198,6 @@ export function TaskDetailForm({ fields, onChange, task, checklist, checklistCou
         null}
         {task && !task.prayerId ? <TodayRow task={task} /> : null}
       </div>
-
-      <h2 className={sectionTitle}>
-        Подпункты{checklistCount ? ` · ${checklistCount}` : ''}
-      </h2>
-      {checklist}
 
       <h2 className={sectionTitle}>Намерение</h2>
       <div className={card}>

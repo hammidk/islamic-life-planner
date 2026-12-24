@@ -56,11 +56,10 @@ describe('кнопки свайпа', () => {
     layers.forEach((l) => expect(l.className).toContain('pointer-events-none'));
   });
 
-  it('блок намаза: та же кнопка в цвет блока; у пунктов чек-листа её нет', async () => {
+  it('блок намаза: та же кнопка в цвет блока', async () => {
     const user = userEvent.setup();
     const habit = makeTask('Азкары', { prayerId: 'asr', date: TEST_TODAY, repeat: DAILY });
-    const task = makeTask('С пунктом', { date: TEST_TODAY });
-    renderApp('/today', { tasks: [habit, task], checklists: { [task.id]: [{ id: 'c', title: 'Пункт', done: false }] } });
+    renderApp('/today', { tasks: [habit] });
     await user.click(screen.getByRole('button', { name: 'Показать дела: Аср' }));
     await swipe('Азкары', -90);
     const skip = swipeButtons('Азкары').find((b) => b.textContent === 'Не выполнено')!;
@@ -70,10 +69,6 @@ describe('кнопки свайпа', () => {
     expect(screen.queryByRole('button', { name: 'Выполнить: Азкары' })).toBeNull();
     // не засчитано как сделанное
     expect(screen.getByRole('button', { name: 'Скрыть дела: Аср' }).textContent).toContain('0/1');
-
-    await user.click(screen.getAllByRole('button', { name: 'Показать пункты' })[0]);
-    await swipe('Пункт', -90);
-    expect(texts('Пункт')).toEqual(['Удалить']);
   });
 });
 

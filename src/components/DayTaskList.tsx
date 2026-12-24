@@ -26,7 +26,7 @@ interface DayTaskListProps {
   free?: boolean;
 }
 
-/** Список дел дня (Сегодня, день, история): строки с раскрываемыми пунктами */
+/** Список дел дня (Сегодня, день, история): строки с подзадачами */
 export function DayTaskList({
   tasks,
   divider,
@@ -50,7 +50,7 @@ export function DayTaskList({
       byTime={byTime}
       noInsert={noInsert}
       free={free}
-      look={{ surface, showDate, sphereColor, checklist: variant !== 'prayer', hidePrayer, variant }} />);
+      look={{ surface, showDate, sphereColor, hidePrayer, variant }} />);
 
 
 }

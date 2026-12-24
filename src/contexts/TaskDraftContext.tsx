@@ -34,8 +34,6 @@ export interface TaskDraft {
   todayBlock?: 'rizq' | 'other';
   /** список дня, где дела идут по времени: следующее без времени держится под этим */
   dayList?: boolean;
-  /** подпункты будущего дела; id — только для правки в черновике */
-  checklist: {id: string;title: string;}[];
 }
 
 export const emptyDraft = (): TaskDraft => ({
@@ -48,8 +46,7 @@ export const emptyDraft = (): TaskDraft => ({
   sphere: 'other',
   sectionId: '',
   intention: '',
-  result: '',
-  checklist: []
+  result: ''
 });
 
 interface TaskDraftState {
